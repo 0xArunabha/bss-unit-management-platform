@@ -85,7 +85,7 @@ export type WorkspaceData = {
   claimCodes?: ClaimCode[];
   applications?: MembershipApplication[];
 };
-export type ActionResult = { data: WorkspaceData; message: string; receiptId?: string; claimCode?: string };
+export type ActionResult = { data: WorkspaceData; message: string; receiptId?: string; receiptNo?: string; claimCode?: string };
 export type PerformAction = (action: string, payload: Record<string, unknown>) => Promise<ActionResult | null>;
 export const money = (value: number) => `₹${value.toLocaleString("en-IN")}`;
 export const initials = (name: string) => name.split(" ").slice(0, 2).map((part) => part[0]).join("");

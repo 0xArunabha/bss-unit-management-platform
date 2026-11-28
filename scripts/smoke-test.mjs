@@ -143,7 +143,7 @@ try {
   assert.ok((await page.locator('main').innerText()).includes(donor));
   console.log('PASS: paise-precise donation, persistent receipt, public verification route');
 
-  await nav('Events & campaigns');
+  await nav('Events calendar');
   await page.getByRole('button', { name: 'Create event', exact: true }).click();
   dialog = page.getByRole('dialog');
   await dialog.locator('[name="title"]').fill(eventTitle);

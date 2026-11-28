@@ -1,4 +1,4 @@
-const CACHE = 'light-of-science-workspace-v23';
+const CACHE = 'light-of-science-workspace-v24';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

@@ -1,18 +1,18 @@
 "use client";
 
 import { identity } from "@/lib/identity";
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, BookOpen, CalendarDays, Check, ChevronDown, CircleCheck, ClipboardList, FileText, HeartHandshake, MapPin, Megaphone, MessageCircle, Package, Pin, Plus, ShieldAlert, Users, Wallet, X, type LucideIcon } from "lucide-react";
-import { useState, type KeyboardEvent } from "react";
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, BookOpen, CalendarDays, Check, ChevronDown, CircleCheck, ClipboardList, FileText, HeartHandshake, History, MapPin, Megaphone, MessageCircle, Package, Pin, Plus, ShieldAlert, Users, Wallet, X, type LucideIcon } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { type WorkspaceData, type View, type UnitEvent, type Circular, type Procurement } from "@/lib/types";
 import { Avatar, Badge, Button, PageHeading, SectionTitle, ArrowLink, relativeTime } from "@/components/ui";
 import { useI18n } from "@/lib/i18n";
-import { isMashkalaibari } from "@/lib/localize-content";
 import { formatEventBroadcast, shareViaWhatsApp } from "@/lib/whatsapp";
-import { isCampaignEvent, hydrateCampaignEvent } from "@/lib/campaign-data";
+import { findCampaignCircular, isCampaignEvent, hydrateCampaignEvent } from "@/lib/campaign-data";
+import { buildProcurementCodeMap } from "@/lib/record-codes";
 import { resources } from "@/lib/resources";
 
 export type OpenModal = (type: string, record?: unknown) => void;
-export type Navigate = (view: View, eventId?: string) => void;
+export type Navigate = (view: View, eventId?: string, subFilter?: string) => void;
 
 /** For a div that acts as a button: Enter or Space does what a click does, so it works from the keyboard too. */
 function pressable(action: () => void) {
@@ -31,10 +31,33 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
   const { t, tx, num, money } = useI18n();
   const [period, setPeriod] = useState("This month");
   const [periodOpen, setPeriodOpen] = useState(false);
+  const periodWrapRef = useRef<HTMLDivElement>(null);
+  const periodBtnRef = useRef<HTMLButtonElement>(null);
   const [activityFilter, setActivityFilter] = useState<"all" | "dues" | "procurement" | "donation">("all");
   const { locale } = useI18n();
   const [currentTime] = useState(() => Date.now());
   const now = new Date(currentTime);
+
+  useEffect(() => {
+    if (!periodOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (periodWrapRef.current && !periodWrapRef.current.contains(e.target as Node)) {
+        setPeriodOpen(false);
+      }
+    };
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setPeriodOpen(false);
+        periodBtnRef.current?.focus();
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [periodOpen]);
   const currentUser = data.profiles.find((p) => p.id === data.currentUserId);
   const userRole = data.currentUserRole || currentUser?.role || "guest";
   const isGuest = userRole === "guest";
@@ -77,6 +100,7 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
   const items = [...data.procurements]
     .sort((a, b) => ({ needed: 0, purchased: 1, verified: 2 }[a.status] - { needed: 0, purchased: 1, verified: 2 }[b.status]))
     .slice(0, 4);
+  const voucherCodes = useMemo(() => buildProcurementCodeMap(data.procurements), [data.procurements]);
 
   const upcoming = data.events.filter((e) => !isCampaignEvent(e) && new Date(e.startsAt).getTime() >= currentTime - 86400000).slice(0, 3);
 
@@ -110,16 +134,29 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
         }
       >
         {!isGuest && isExecutive && (
-          <div className="period-container">
-            <button className="button button-secondary period-button" onClick={() => setPeriodOpen(!periodOpen)}>
+          <div className="period-container" ref={periodWrapRef}>
+            <button
+              ref={periodBtnRef}
+              type="button"
+              className="button button-secondary period-button"
+              aria-haspopup="menu"
+              aria-expanded={periodOpen}
+              onClick={() => setPeriodOpen((v) => !v)}
+            >
               <CalendarDays size={15} />
               {t(period)}
               <ChevronDown size={14} />
             </button>
             {periodOpen && (
-              <div className="small-menu period-menu">
+              <div className="small-menu period-menu" role="menu" aria-label={t("Reporting period")}>
                 {["This month", "This year", "All time"].map((p) => (
-                  <button key={p} onClick={() => { setPeriod(p); setPeriodOpen(false); }}>
+                  <button
+                    key={p}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={p === period}
+                    onClick={() => { setPeriod(p); setPeriodOpen(false); }}
+                  >
                     {t(p)}
                     {p === period && <Check size={14} />}
                   </button>
@@ -164,8 +201,9 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
             </div>
             <div className="flex items-center gap-2">
               <button
+                type="button"
                 className="button button-dark text-xs whitespace-nowrap"
-                onClick={() => navigate("procurement", urgentItems[0]?.eventId)}
+                onClick={() => navigate("procurement", urgentEvents.length > 1 ? "all" : urgentItems[0]?.eventId, "urgent")}
               >
                 {t("Open requisition board")} <ArrowRight size={13} />
               </button>
@@ -195,12 +233,12 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
               <span>{t("EST. COST")}</span>
               <span />
             </div>
-            {items.map((item, idx) => (
+            {items.map((item) => (
               <AttentionRow
                 key={item.id}
                 item={item}
                 data={data}
-                index={idx + 1}
+                voucherCode={voucherCodes.get(item.id) || "REQ-26-01"}
                 onClick={() =>
                   item.status === "needed"
                     ? open("purchase", item)
@@ -440,16 +478,17 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
         </div>
       )}
 
-      {/* Ongoing Civic Campaigns Spotlight on Homepage */}
-      {data.events.filter(isCampaignEvent).map(hydrateCampaignEvent).map((campaign) => {
+      {/* Ongoing Civic Campaigns Spotlight on Homepage (concluded campaigns live in Campaigns -> Archive) */}
+      {data.events.filter(isCampaignEvent).map(hydrateCampaignEvent).filter((c) => c.isOngoing).map((campaign) => {
         const completedMilestones = campaign.milestones?.filter((m) => m.status === "completed").length || 0;
         const totalMilestones = campaign.milestones?.length || 0;
         const currentMilestone = campaign.milestones?.find((m) => m.status === "in_progress") || campaign.milestones?.[0];
         const isCompleted = (campaign.progressPercent || 0) >= 100 || (totalMilestones > 0 && completedMilestones === totalMilestones) || !campaign.isOngoing;
         const displayTitle = campaign.title.replace(/^Campaign:\s*/i, "");
+        const matchedCircular = findCampaignCircular(campaign, data.circulars);
 
         return (
-          <section className="campaign-hero-card panel mb-7 print-tech-slip" key={campaign.id}>
+          <section className="campaign-hero-card panel mb-5 print-tech-slip" key={campaign.id}>
             <div className="campaign-hero-grid">
               <div className="campaign-hero-image-col">
                 <div className="campaign-hero-image-wrap">
@@ -524,16 +563,15 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
                   <Button variant="primary" icon={ArrowUpRight} onClick={() => open("event", campaign)}>
                     {t("View Action Plan")}
                   </Button>
-                  <Button
-                    variant="secondary"
-                    icon={FileText}
-                    onClick={() => {
-                      const mashCircular = data.circulars.find((c) => isMashkalaibari(c.title));
-                      if (mashCircular) open("circular", mashCircular);
-                    }}
-                  >
-                    {t("Report & Photos")}
-                  </Button>
+                  {matchedCircular && (
+                    <Button
+                      variant="secondary"
+                      icon={FileText}
+                      onClick={() => open("circular", matchedCircular)}
+                    >
+                      {t("Report & Photos")}
+                    </Button>
+                  )}
                   <button
                     type="button"
                     className="campaign-share-ghost-btn"
@@ -551,21 +589,40 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
         );
       })}
 
+      {concludedCount > 0 && (
+        <div className="overview-archive-strip mb-7">
+          <div className="overview-archive-lead">
+            <History size={15} />
+            <span>
+              {t("{count} concluded civic campaigns archived with verified field reports.", { count: concludedCount })}
+            </span>
+          </div>
+          <button
+            type="button"
+            className="arrow-link"
+            onClick={() => navigate("campaigns", undefined, "archive")}
+          >
+            {t("View Archive")}
+            <ArrowUpRight size={14} />
+          </button>
+        </div>
+      )}
+
       <div className="dashboard-grid">
         {/* Public Action Hub if Guest or Member without procurement */}
         {!isExecutive && !isVolunteerOrOrganizer && (
-          <section className="panel public-hub-panel" style={{ padding: "24px" }}>
+          <section className="panel public-hub-panel">
             <SectionTitle title={t("Public Science Advocacy Hub")} subtitle={t("Explore campaign literature and take part in scientific inquiry.")} />
-            <div className="public-actions-cluster" style={{ display: "flex", flexDirection: "column", gap: "12px", marginTop: "16px" }}>
-              <div className="cluster-item" style={{ border: "1px solid var(--rule-soft, #e2e8f0)", padding: "14px", borderRadius: "8px", background: "var(--card-bg, #fff)" }}>
-                <strong style={{ display: "block", marginBottom: "4px" }}>{t("Anti-Superstition Demonstration Repertoire")}</strong>
-                <p style={{ fontSize: "13px", color: "var(--muted, #64748b)", margin: 0 }}>{t("Discover chemical debunking of common ‘miracles’ like spontaneous combustion and bleeding lemons.")}</p>
+            <div className="public-actions-cluster">
+              <div className="cluster-item">
+                <strong>{t("Anti-Superstition Demonstration Repertoire")}</strong>
+                <p>{t("Discover chemical debunking of common ‘miracles’ like spontaneous combustion and bleeding lemons.")}</p>
                 <Button variant="secondary" className="mt-2.5" onClick={() => navigate("resources")}>{t("Browse Demo Scripts")}</Button>
               </div>
 
-              <div className="cluster-item" style={{ border: "1px solid var(--rule-soft, #e2e8f0)", padding: "14px", borderRadius: "8px", background: "var(--card-bg, #fff)" }}>
-                <strong style={{ display: "block", marginBottom: "4px" }}>{t("Public Donation & Receipt Verification")}</strong>
-                <p style={{ fontSize: "13px", color: "var(--muted, #64748b)", margin: 0 }}>{t("Support student science exhibitions. Every contribution generates an official verified digital receipt.")}</p>
+              <div className="cluster-item">
+                <strong>{t("Public Donation & Receipt Verification")}</strong>
+                <p>{t("Support student science exhibitions. Every contribution generates an official verified digital receipt.")}</p>
                 <Button className="mt-2.5" onClick={() => open("donation")}>{t("Make a Contribution")}</Button>
               </div>
             </div>
@@ -702,10 +759,9 @@ function Stat({ icon: Icon, title, tone, value, children, onClick }: { icon: Luc
   );
 }
 
-function AttentionRow({ item, data, index, onClick }: { item: Procurement; data: WorkspaceData; index: number; onClick: () => void }) {
+function AttentionRow({ item, data, voucherCode, onClick }: { item: Procurement; data: WorkspaceData; voucherCode: string; onClick: () => void }) {
   const { t, money } = useI18n();
   const event = data.events.find((e) => e.id === item.eventId);
-  const voucherCode = `REQ-26-${String(index).padStart(2, "0")}`;
 
   return (
     <button className="attention-row" onClick={onClick}>
