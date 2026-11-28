@@ -1,22 +1,41 @@
 "use client";
 
 import { identity } from "@/lib/identity";
-import { ArrowRight, ArrowUpRight, CalendarDays, Check, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Copy, Download, ExternalLink, HeartHandshake, Info, MapPin, MessageCircle, MessageSquare, Package, Printer, ReceiptText, Send, ShieldAlert, ShieldCheck, Users, Wallet } from "lucide-react";
+import { ArrowRight, ArrowUpRight, CalendarDays, Check, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Copy, Download, ExternalLink, HeartHandshake, Info, MapPin, MessageCircle, MessageSquare, Package, Printer, ReceiptText, Send, ShieldAlert, ShieldCheck, Users, Wallet, ZoomIn } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { type WorkspaceData, type Donation, type UnitEvent, type Procurement, type Circular, type DuesRecord, type PerformAction, months } from "@/lib/types";
 import { type Resource } from "@/lib/resources";
 import { Avatar, Badge, Button, FormField, Modal, SubmitButton } from "@/components/ui";
 import { TreasurerSignatureBlock, UnitOfficialSeal } from "@/components/unit-seal";
 import { VirtualIdCard } from "@/components/id-card";
+import { LightboxModal, type LightboxRecord } from "@/components/lightbox-modal";
+import { MemberDetailModal, type MemberDetailRecord } from "@/components/member-detail-modal";
+import { OfflineQueueModal } from "@/components/offline-queue-modal";
 import { formatCircularBroadcast, formatEventBroadcast, shareViaWhatsApp } from "@/lib/whatsapp";
 import type { Profile } from "@/lib/types";
 import type { Navigate, OpenModal } from "@/components/overview";
 import { useI18n } from "@/lib/i18n";
 import { isDhimanSessionText, isEnvironmentDayText, isMashkalaibari, isPrafullaRayText } from "@/lib/localize-content";
-import { isCampaignEvent, hydrateCampaignEvent } from "@/lib/campaign-data";
+import { isCampaignEvent, hydrateCampaignEvent, findCampaignCircular } from "@/lib/campaign-data";
+import { buildMemberCodeMap } from "@/lib/record-codes";
+import type { QueuedAction } from "@/lib/offline-queue";
 
 export type ModalState = { type: string; record?: unknown } | null;
-type Props = { modal: ModalState; data: WorkspaceData; close: () => void; open: OpenModal; perform: PerformAction; busy: boolean; error: string; navigate: Navigate; notify: (message: string) => void };
+type Props = {
+  modal: ModalState;
+  data: WorkspaceData;
+  close: () => void;
+  open: OpenModal;
+  perform: PerformAction;
+  busy: boolean;
+  error: string;
+  navigate: Navigate;
+  notify: (message: string) => void;
+  pendingOffline?: QueuedAction[];
+  online?: boolean;
+  syncing?: boolean;
+  onSyncOffline?: () => void;
+};
 
 function SmsPreviewModal({
   donation,
@@ -238,7 +257,7 @@ function EventDetailModal({
   notify: (msg: string) => void;
   navigate: Navigate;
 }) {
-  const { t, tx, num, fmtDate, fmtDateTime } = useI18n();
+  const { locale, t, tx, num, fmtDate, fmtDateTime } = useI18n();
   const event = hydrateCampaignEvent(rawEvent);
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
   const touchStartX = useRef<number | null>(null);
@@ -261,23 +280,9 @@ function EventDetailModal({
   const currentPhoto = galleryPhotos ? galleryPhotos[activePhotoIdx] : null;
   const totalPhotos = galleryPhotos?.length || 0;
   const openReport = () => {
-    let c = null;
-    if (isPrafulla) {
-      c = data.circulars.find((cir) => cir.id === "50000000-0000-4000-8000-000000000008" || isPrafullaRayText(cir.title));
-    } else if (isEnvironmentDay) {
-      c = data.circulars.find((cir) => cir.id === "50000000-0000-4000-8000-000000000006" || isEnvironmentDayText(cir.title));
-    } else {
-      c = data.circulars.find((cir) => isMashkalaibari(cir.title));
-    }
+    const c = findCampaignCircular(event, data.circulars);
     close();
     if (c) open("circular", c);
-  };
-  const openEnvironmentReport = () => {
-    const c = data.circulars.find((cir) => cir.id === "50000000-0000-4000-8000-000000000006" || isEnvironmentDayText(cir.title));
-    if (c) {
-      close();
-      open("circular", c);
-    }
   };
 
   // Keyboard navigation for photo gallery
@@ -364,17 +369,24 @@ function EventDetailModal({
                 {t("PHOTO 0{n} OF 0{total} · {tag}", { n: activePhotoIdx + 1, total: totalPhotos, tag: currentPhoto ? t(currentPhoto.tag) : "" })}
               </span>
 
-              {/* Full-Res Link */}
-              <a
-                href={currentPhoto?.src}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="absolute top-3 right-3 bg-black/80 hover:bg-black text-white text-[11px] px-2.5 py-1 rounded font-mono font-medium flex items-center gap-1.5 border border-white/15 transition-colors"
-                title={t("Open uncompressed photograph in new browser tab")}
+              {/* Expand into in-app lightbox */}
+              <button
+                type="button"
+                onClick={() =>
+                  galleryPhotos &&
+                  open("lightbox", {
+                    title: event.title,
+                    images: galleryPhotos,
+                    initialIndex: activePhotoIdx,
+                    returnTo: { type: "event", record: rawEvent },
+                  })
+                }
+                className="lightbox-trigger-pill absolute top-3 right-3 bg-black/80 hover:bg-black text-white text-[11px] px-2.5 py-1 rounded font-mono font-medium flex items-center gap-1.5 border border-white/15 transition-colors"
+                title={t("Expand photograph in gallery lightbox")}
               >
-                <ExternalLink size={12} />
-                <span>{t("Full-Res")}</span>
-              </a>
+                <ZoomIn size={12} />
+                <span>{t("Zoom / Gallery")}</span>
+              </button>
             </div>
 
             {/* Photo Caption Strip */}
@@ -530,13 +542,7 @@ function EventDetailModal({
 
         {/* Dynamic circular / report link for any campaign */}
         {(() => {
-          const titleLower = event.title.toLowerCase();
-          const matchedCircular = data.circulars.find((cir) => {
-            const ct = cir.title.toLowerCase();
-            if (titleLower.includes("mashkalaibari") && isMashkalaibari(cir.title)) return true;
-            if (titleLower.includes("karala") && (ct.includes("karala") || ct.includes("environment day"))) return true;
-            return false;
-          });
+          const matchedCircular = findCampaignCircular(event, data.circulars);
           if (!matchedCircular) return null;
           return (
             <div className="p-3.5 bg-emerald-50/80 border border-emerald-200 rounded-lg my-4 flex items-center justify-between gap-3">
@@ -571,7 +577,7 @@ function EventDetailModal({
       </div>
 
       <div className="modal-actions">
-        <button className="button button-secondary button-whatsapp" onClick={() => shareViaWhatsApp(formatEventBroadcast(event))}>
+        <button type="button" className="button button-secondary button-whatsapp" onClick={() => shareViaWhatsApp(formatEventBroadcast(event, locale))}>
           <MessageCircle size={15} />
           {t("Mobilize on WhatsApp")}
         </button>
@@ -677,8 +683,22 @@ function PurchaseModal({
 }
 
 export function WorkspaceModals(props: Props) {
-  const { t, tx, num, money, fmtDate, fmtDateTime, monthShort, roleName } = useI18n();
-  const { modal, data, close, open, perform, busy, error, navigate, notify } = props;
+  const { locale, t, tx, num, money, fmtDate, fmtDateTime, monthShort, roleName } = useI18n();
+  const {
+    modal,
+    data,
+    close,
+    open,
+    perform,
+    busy,
+    error,
+    navigate,
+    notify,
+    pendingOffline = [],
+    online = true,
+    syncing = false,
+    onSyncOffline,
+  } = props;
   if (!modal) return null;
   const formProps = { busy, error, close };
 
@@ -698,7 +718,7 @@ export function WorkspaceModals(props: Props) {
             eventId: (values.eventId as string) || null,
             paymentMode: (values.paymentMode as string) || "cash",
             transactionRef: (values.transactionRef as string) || null,
-            receiptNo: `${identity.receiptPrefix}-${new Date().getFullYear()}-${result.receiptId.slice(0, 8).toUpperCase()}`,
+            receiptNo: result.receiptNo || `${identity.receiptPrefix}-${new Date().getFullYear()}-${result.receiptId.slice(0, 8).toUpperCase()}`,
             smsSent: false,
             receivedBy: null,
             createdAt: new Date().toISOString(),
@@ -711,6 +731,36 @@ export function WorkspaceModals(props: Props) {
       }
     }
   };
+
+  if (modal.type === "lightbox") {
+    const rec = modal.record as LightboxRecord;
+    const handleClose = rec.returnTo ? () => open(rec.returnTo!.type, rec.returnTo!.record) : close;
+    return <LightboxModal record={rec} close={handleClose} />;
+  }
+
+  if (modal.type === "memberDetail") {
+    return (
+      <MemberDetailModal
+        record={modal.record as MemberDetailRecord}
+        data={data}
+        close={close}
+        open={open}
+        perform={perform}
+      />
+    );
+  }
+
+  if (modal.type === "offlineQueue") {
+    return (
+      <OfflineQueueModal
+        items={pendingOffline}
+        online={online}
+        syncing={syncing}
+        onSync={() => onSyncOffline?.()}
+        close={close}
+      />
+    );
+  }
 
   if (modal.type === "confirm") {
     const record = (modal.record || {}) as {
@@ -849,7 +899,10 @@ export function WorkspaceModals(props: Props) {
   if (modal.type === "idCard") {
     const raw = modal.record as Profile | { member: Profile; memberCode?: string };
     const member = raw && typeof raw === "object" && "member" in raw ? raw.member : (raw as Profile);
-    const memberCode = raw && typeof raw === "object" && "memberCode" in raw && raw.memberCode ? raw.memberCode : `JPG-${String(Math.max(1, data.profiles.findIndex((p) => p.id === member.id) + 1)).padStart(3, "0")}`;
+    const memberCode =
+      raw && typeof raw === "object" && "memberCode" in raw && raw.memberCode
+        ? raw.memberCode
+        : buildMemberCodeMap(data.profiles).get(member.id) || "JPG-001";
     return (
       <Modal title={t("Member Credential Card")} subtitle={t("Official Light of Science Digital ID Badge")} onClose={close}>
         <VirtualIdCard member={member} memberCode={memberCode} onClose={close} />
@@ -861,7 +914,7 @@ export function WorkspaceModals(props: Props) {
 
   if (modal.type === "duesDetail") {
     const payment = modal.record as DuesRecord;
-    const member = data.profiles.find((p) => p.id === payment.memberId)!;
+    const member = data.profiles.find((p) => p.id === payment.memberId);
     const collector = data.profiles.find((p) => p.id === payment.collectedBy);
     const dateFormatted = fmtDateTime(payment.paidAt, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 
@@ -882,8 +935,8 @@ export function WorkspaceModals(props: Props) {
           <p>{t("{month} {year} Membership Contribution", { month: monthShort(payment.month - 1), year: payment.year })}</p>
 
           <div className="receipt-details">
-            <div><span>{t("Member Name")}</span><strong>{member.fullName}</strong></div>
-            <div><span>{t("Pledge Rate")}</span><strong>{t("{amount} / month", { amount: money(member.monthlyPledge) })}</strong></div>
+            <div><span>{t("Member Name")}</span><strong>{member?.fullName || t("Unit Member")}</strong></div>
+            <div><span>{t("Pledge Rate")}</span><strong>{t("{amount} / month", { amount: money(member?.monthlyPledge ?? payment.amount) })}</strong></div>
             <div><span>{t("Payment Mode")}</span><strong className="uppercase">{t(payment.paymentMode === "bank_transfer" ? "Bank Transfer" : payment.paymentMode)}</strong></div>
             <div><span>{t("Collector Stamp")}</span><strong>{collector?.fullName || t("Unit Executive")} ({collector?.role || t("Admin")})</strong></div>
             <div><span>{t("Logged In Ledger")}</span><strong className="mono">{dateFormatted}</strong></div>
@@ -1072,9 +1125,20 @@ export function WorkspaceModals(props: Props) {
           {item.receiptPhotoUrl && (
             <div className="bill-photo-inspection" style={{ margin: "14px 0", padding: "10px", background: "var(--paper-warm, #ece5d3)", borderRadius: "4px", border: "1px solid var(--rule-soft, #d5cbba)" }}>
               <span style={{ fontSize: "11px", fontWeight: "600", display: "block", marginBottom: "6px", color: "var(--ink-2)" }}>{t("Attached Cash Memo / Paper Receipt:")}</span>
-              <a href={item.receiptPhotoUrl} target="_blank" rel="noreferrer" title={t("Click to view full receipt")}>
+              <button
+                type="button"
+                className="lightbox-thumb-btn"
+                onClick={() =>
+                  open("lightbox", {
+                    title: item.itemName,
+                    images: [{ src: item.receiptPhotoUrl!, caption: item.itemName, tag: t("Cash Memo / Paper Receipt") }],
+                    returnTo: { type: "verify", record: item },
+                  })
+                }
+                title={t("Click to view full receipt")}
+              >
                 <img src={item.receiptPhotoUrl} alt={t("Cash memo photo")} style={{ maxHeight: "110px", borderRadius: "3px", objectFit: "contain", border: "1px solid #d0c8b6" }} />
-              </a>
+              </button>
             </div>
           )}
 
@@ -1198,142 +1262,84 @@ export function WorkspaceModals(props: Props) {
             </div>
           )}
           <div className="reader-content">{notice.content}</div>
-          {isMashkalaibari(notice.title) && (
-            <div className="field-photo-gallery my-5 pt-4 border-t border-[#d5cbba]">
-              <div className="flex items-center justify-between mb-2">
-                <span className="mono text-xs font-bold text-rust uppercase tracking-wider">
-                  {t("On-Site Photographic Evidence (03/11/2026)")}
-                </span>
-                <span className="text-[11px] text-ink-faint">{t("6 Photographic Records")}</span>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {[1, 2, 3, 4, 5, 6].map((n) => {
-                  const p = MASHKALAIBARI_PHOTOS[n - 1];
-                  return (
-                    <a
-                      key={n}
-                      href={`/images/field-reports/mashkalaibari/inspection-${n}.jpg`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="block rounded border border-rule-soft overflow-hidden bg-ink-2 relative group aspect-[4/3]"
-                      title={p ? `${t("FIG 0{n}", { n })}: ${t(p.caption)}` : t("Inspection Photo {n}", { n })}
+          {[
+            isMashkalaibari(notice.title)
+              ? {
+                  heading: t("On-Site Photographic Evidence (03/11/2026)"),
+                  countLabel: t("6 Photographic Records"),
+                  cols: "grid-cols-2 sm:grid-cols-3",
+                  photos: MASHKALAIBARI_PHOTOS,
+                }
+              : null,
+            isEnvironmentDayText(notice.title)
+              ? {
+                  heading: t("World Environment Day Rally Records (05/06/2026)"),
+                  countLabel: t("6 Photographic Records"),
+                  cols: "grid-cols-2 sm:grid-cols-3",
+                  photos: ENVIRONMENT_DAY_PHOTOS,
+                }
+              : null,
+            isDhimanSessionText(notice.title)
+              ? {
+                  heading: t("Club Room Deliberation Records (01/05/2026)"),
+                  countLabel: t("2 Photographic Records"),
+                  cols: "grid-cols-2",
+                  photos: DHIMAN_SESSION_PHOTOS,
+                }
+              : null,
+            isPrafullaRayText(notice.title)
+              ? {
+                  heading: t("Acharya P. C. Ray Observance & Relief Records (02/08/2024)"),
+                  countLabel: t("3 Photographic Records"),
+                  cols: "grid-cols-2 sm:grid-cols-3",
+                  photos: PRAFULLA_RAY_PHOTOS,
+                }
+              : null,
+          ]
+            .filter((g): g is NonNullable<typeof g> => g !== null)
+            .map((gallery) => (
+              <div className="field-photo-gallery my-5 pt-4 border-t border-[#d5cbba]" key={gallery.heading}>
+                <div className="flex items-center justify-between mb-2">
+                  <span className="mono text-xs font-bold text-rust uppercase tracking-wider">
+                    {gallery.heading}
+                  </span>
+                  <span className="text-[11px] text-ink-faint">{gallery.countLabel}</span>
+                </div>
+                <div className={`grid ${gallery.cols} gap-2`}>
+                  {gallery.photos.map((p, idx) => (
+                    <button
+                      type="button"
+                      key={p.src}
+                      onClick={() =>
+                        open("lightbox", {
+                          title: notice.title,
+                          images: gallery.photos,
+                          initialIndex: idx,
+                          returnTo: { type: "circular", record: notice },
+                        })
+                      }
+                      className="block w-full text-left rounded border border-rule-soft overflow-hidden bg-ink-2 relative group aspect-[4/3] cursor-pointer"
+                      title={`${t("FIG 0{n}", { n: idx + 1 })}: ${t(p.caption)}`}
                     >
                       <img
-                        src={`/images/field-reports/mashkalaibari/inspection-${n}.jpg`}
-                        alt={p ? t(p.caption) : t("Mashkalaibari Crematorium Inspection Photo {n}", { n })}
+                        src={p.src}
+                        alt={t(p.caption)}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                       />
                       <span className="absolute bottom-1 right-1 bg-black/75 text-paper-card text-[9px] px-1.5 py-0.5 rounded mono">
-                        {t("FIG. 0{n}", { n })}
+                        {t("FIG. 0{n}", { n: idx + 1 })}
                       </span>
-                    </a>
-                  );
-                })}
+                    </button>
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
-
-          {isEnvironmentDayText(notice.title) && (
-            <div className="field-photo-gallery my-5 pt-4 border-t border-[#d5cbba]">
-              <div className="flex items-center justify-between mb-2">
-                <span className="mono text-xs font-bold text-rust uppercase tracking-wider">
-                  {t("World Environment Day Rally Records (05/06/2026)")}
-                </span>
-                <span className="text-[11px] text-ink-faint">{t("6 Photographic Records")}</span>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {ENVIRONMENT_DAY_PHOTOS.map((p, idx) => (
-                  <a
-                    key={p.src}
-                    href={p.src}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="block rounded border border-rule-soft overflow-hidden bg-ink-2 relative group aspect-[4/3]"
-                    title={`${t("FIG 0{n}", { n: idx + 1 })}: ${t(p.caption)}`}
-                  >
-                    <img
-                      src={p.src}
-                      alt={t(p.caption)}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                    />
-                    <span className="absolute bottom-1 right-1 bg-black/75 text-paper-card text-[9px] px-1.5 py-0.5 rounded mono">
-                      {t("FIG. 0{n}", { n: idx + 1 })}
-                    </span>
-                  </a>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {isDhimanSessionText(notice.title) && (
-            <div className="field-photo-gallery my-5 pt-4 border-t border-[#d5cbba]">
-              <div className="flex items-center justify-between mb-2">
-                <span className="mono text-xs font-bold text-rust uppercase tracking-wider">
-                  {t("Club Room Deliberation Records (01/05/2026)")}
-                </span>
-                <span className="text-[11px] text-ink-faint">{t("2 Photographic Records")}</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {DHIMAN_SESSION_PHOTOS.map((p, idx) => (
-                  <a
-                    key={p.src}
-                    href={p.src}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="block rounded border border-rule-soft overflow-hidden bg-ink-2 relative group aspect-[4/3]"
-                    title={`${t("FIG 0{n}", { n: idx + 1 })}: ${t(p.caption)}`}
-                  >
-                    <img
-                      src={p.src}
-                      alt={t(p.caption)}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                    />
-                    <span className="absolute bottom-1 right-1 bg-black/75 text-paper-card text-[9px] px-1.5 py-0.5 rounded mono">
-                      {t("FIG. 0{n}", { n: idx + 1 })}
-                    </span>
-                  </a>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {isPrafullaRayText(notice.title) && (
-            <div className="field-photo-gallery my-5 pt-4 border-t border-[#d5cbba]">
-              <div className="flex items-center justify-between mb-2">
-                <span className="mono text-xs font-bold text-rust uppercase tracking-wider">
-                  {t("Acharya P. C. Ray Observance & Relief Records (02/08/2024)")}
-                </span>
-                <span className="text-[11px] text-ink-faint">{t("3 Photographic Records")}</span>
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                {PRAFULLA_RAY_PHOTOS.map((p, idx) => (
-                  <a
-                    key={p.src}
-                    href={p.src}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="block rounded border border-rule-soft overflow-hidden bg-ink-2 relative group aspect-[4/3]"
-                    title={`${t("FIG 0{n}", { n: idx + 1 })}: ${t(p.caption)}`}
-                  >
-                    <img
-                      src={p.src}
-                      alt={t(p.caption)}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                    />
-                    <span className="absolute bottom-1 right-1 bg-black/75 text-paper-card text-[9px] px-1.5 py-0.5 rounded mono">
-                      {t("FIG. 0{n}", { n: idx + 1 })}
-                    </span>
-                  </a>
-                ))}
-              </div>
-            </div>
-          )}
+            ))}
           <div className="reader-signoff">
             {tx("In the cause of scientific temper and humanism,<br/><strong>{name}<br/>{organisation} · {unit}</strong>", { name: t(identity.name), organisation: t(identity.organisation), unit: t(identity.unit) })}
           </div>
         </article>
         <div className="modal-actions">
-          <button className="button button-secondary button-whatsapp" onClick={() => shareViaWhatsApp(formatCircularBroadcast(notice))}>
+          <button type="button" className="button button-secondary button-whatsapp" onClick={() => shareViaWhatsApp(formatCircularBroadcast(notice, locale))}>
             <MessageCircle size={15} />
             {t("Share to WhatsApp Group")}
           </button>
@@ -1350,7 +1356,26 @@ export function WorkspaceModals(props: Props) {
       <Modal title={r.title} subtitle={`${t(r.kind)} · ${t(r.category)}`} onClose={close} wide>
         {r.image ? (
           <div className="poster-view">
-            <img src={r.image} alt={t("Official Breakthrough Science Society Conference Poster")} />
+            <button
+              type="button"
+              className="lightbox-poster-trigger"
+              onClick={() =>
+                open("lightbox", {
+                  title: r.title,
+                  images: [
+                    {
+                      src: r.image!,
+                      caption: t("Original Poster Archive · Breakthrough Science Society"),
+                      tag: t(r.kind),
+                    },
+                  ],
+                  returnTo: { type: "resource", record: r },
+                })
+              }
+              title={t("Expand poster to inspect high-resolution archive")}
+            >
+              <img src={r.image} alt={t("Official Breakthrough Science Society Conference Poster")} />
+            </button>
             <p>{t("Original Poster Archive · Breakthrough Science Society")}</p>
           </div>
         ) : (

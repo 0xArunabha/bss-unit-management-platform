@@ -1,8 +1,8 @@
 import { db, isDatabaseConfigured } from "@/db";
-import { profiles, dues, events, procurements, donations, circulars, activities } from "@/db/schema";
+import { profiles, dues, events, procurements, donations, circulars, activities, membershipApplications } from "@/db/schema";
 import { ensureSeed, ADMIN_ID, OPENING_BALANCE } from "@/db/seed";
 import { asc, desc } from "drizzle-orm";
-import type { WorkspaceData, Profile, Role } from "@/lib/types";
+import type { WorkspaceData, Profile, Role, MembershipApplication } from "@/lib/types";
 import { getDemoWorkspace } from "@/lib/demo-data";
 import { isProductionRuntime } from "@/lib/runtime";
 import { hydrateCampaignEvent } from "@/lib/campaign-data";
@@ -230,10 +230,24 @@ export async function getWorkspace(userId?: string): Promise<WorkspaceData> {
   // - Member, Volunteer, Executive: Unit circulars and meeting agendas
   const projectedCirculars = notices;
 
-  // 7. ACTIVITY LOG PROJECTION
-  // - Executive: Full audit log
+  // 7. ACTIVITY LOG & APPLICATIONS PROJECTION
+  // - Executive: Full audit log and membership applications queue
   // - Volunteer & Member: Empty
   const projectedActivities = isExecutive ? feed : [];
+  const projectedApplications: MembershipApplication[] | undefined = isExecutive
+    ? (await db.select().from(membershipApplications).orderBy(desc(membershipApplications.createdAt)).catch(() => [])).map((a) => ({
+        id: a.id,
+        googleSub: a.googleSub,
+        googleEmail: a.googleEmail,
+        fullName: a.fullName,
+        phone: a.phone,
+        isMinor: Boolean(a.isMinor),
+        guardianName: a.guardianName ?? null,
+        reason: a.reason,
+        status: a.status as MembershipApplication["status"],
+        createdAt: a.createdAt instanceof Date ? a.createdAt.toISOString() : String(a.createdAt),
+      }))
+    : undefined;
 
   return JSON.parse(JSON.stringify({
     profiles: roster,
@@ -246,5 +260,6 @@ export async function getWorkspace(userId?: string): Promise<WorkspaceData> {
     currentUserId: requestingUser.id,
     currentUserRole: role,
     openingBalance: isExecutive ? OPENING_BALANCE : 0,
+    applications: projectedApplications,
   })) as WorkspaceData;
 }

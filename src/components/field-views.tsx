@@ -1,17 +1,19 @@
 "use client";
 
 import { identity } from "@/lib/identity";
-import { ArrowDown, ArrowRight, ArrowUpRight, Bell, BookOpen, CalendarDays, Check, CheckCheck, ChevronDown, ChevronUp, CircleAlert, CircleCheck, ClipboardCheck, Download, ExternalLink, Eye, FileText, Flame, FlaskConical, HeartHandshake, History, Info, KeyRound, Leaf, Lock, LogOut, MapPin, Megaphone, MessageCircle, Package, Pin, Plus, Presentation, ReceiptText, Search, ShieldAlert, ShieldCheck, Smartphone, Sparkles, Users, X, type LucideIcon } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { ArrowDown, ArrowRight, ArrowUpRight, Bell, BookOpen, CalendarDays, Check, CheckCheck, ChevronDown, ChevronUp, CircleAlert, CircleCheck, ClipboardCheck, CloudOff, Download, ExternalLink, Eye, FileText, Flame, FlaskConical, HeartHandshake, History, Info, KeyRound, Leaf, Lock, LogOut, MapPin, Megaphone, MessageCircle, Package, Pin, Plus, Presentation, ReceiptText, Search, ShieldAlert, ShieldCheck, Smartphone, Sparkles, Users, X, type LucideIcon } from "lucide-react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { type WorkspaceData, type Procurement, type PerformAction, type UnitEvent } from "@/lib/types";
 import { Avatar, Badge, Button, EmptyState, PageHeading, SearchInput, Select, relativeTime } from "@/components/ui";
 import type { Navigate, OpenModal } from "@/components/overview";
 import { resources, type Resource, getSanitizedResources } from "@/lib/resources";
-import { isEnvironmentDayText, isMashkalaibari, localizeResource } from "@/lib/localize-content";
+import { localizeResource } from "@/lib/localize-content";
 import { useI18n } from "@/lib/i18n";
 import { authClient } from "@/lib/auth-client";
 import { formatCircularBroadcast, formatEventBroadcast, shareViaWhatsApp } from "@/lib/whatsapp";
-import { isCampaignEvent, hydrateCampaignEvent } from "@/lib/campaign-data";
+import { isCampaignEvent, hydrateCampaignEvent, findCampaignCircular } from "@/lib/campaign-data";
+import { buildCircularCodeMap, buildProcurementCodeMap } from "@/lib/record-codes";
+import type { QueuedAction } from "@/lib/offline-queue";
 
 type Props = { data: WorkspaceData; open: OpenModal; navigate: Navigate };
 
@@ -37,15 +39,7 @@ function CampaignHeroCard({
   const date = new Date(campaign.startsAt);
   const displayTitle = campaign.title.replace(/^Campaign:\s*/i, "");
 
-  // Find matching circular report if any
-  const titleLower = campaign.title.toLowerCase();
-  const matchingCircular = data.circulars.find((c) => {
-    const ct = c.title.toLowerCase();
-    if (titleLower.includes("mashkalaibari") && isMashkalaibari(c.title)) return true;
-    if (titleLower.includes("karala") && (ct.includes("karala") || ct.includes("environment day"))) return true;
-    if ((titleLower.includes("prafulla") || titleLower.includes("assam")) && (ct.includes("prafulla") || ct.includes("assam"))) return true;
-    return false;
-  });
+  const matchingCircular = findCampaignCircular(campaign, data.circulars);
 
   return (
     <section
@@ -348,10 +342,15 @@ function SingleEventCard({
   );
 }
 
-export function CampaignsView({ data, open }: Props) {
+export function CampaignsView({ data, open, initialTab }: Props & { initialTab?: "active" | "archive" }) {
   const { t, tx } = useI18n();
   const [search, setSearch] = useState("");
-  const [tab, setTab] = useState<"active" | "archive">("active");
+  const [tab, setTab] = useState<"active" | "archive">(initialTab || "active");
+  const [prevInitialTab, setPrevInitialTab] = useState(initialTab);
+  if (initialTab && initialTab !== prevInitialTab) {
+    setPrevInitialTab(initialTab);
+    setTab(initialTab);
+  }
   const [expandedRoadmaps, setExpandedRoadmaps] = useState<Record<string, boolean>>({});
   const user = data.profiles.find((p) => p.id === data.currentUserId);
   const userRole = user?.role || "guest";
@@ -710,15 +709,98 @@ export function ProcurementView({
   open,
   eventFilter,
   setEventFilter,
-}: Props & { eventFilter: string; setEventFilter: (id: string) => void }) {
+  pendingOffline = [],
+  initialStageFilter,
+}: Props & {
+  eventFilter: string;
+  setEventFilter: (id: string) => void;
+  pendingOffline?: QueuedAction[];
+  initialStageFilter?: string;
+}) {
   const { t, tx, num, money } = useI18n();
   const [search, setSearch] = useState("");
-  const [stageFilter, setStageFilter] = useState("all");
+  const [stageFilter, setStageFilter] = useState(initialStageFilter || "all");
+  const [prevInitialStage, setPrevInitialStage] = useState(initialStageFilter);
+  if (initialStageFilter !== prevInitialStage) {
+    setPrevInitialStage(initialStageFilter);
+    setStageFilter(initialStageFilter || "all");
+  }
   const [nowMs] = useState(() => Date.now());
   const user = data.profiles.find((p) => p.id === data.currentUserId);
   const canWork = user ? user.role !== "member" : false;
 
-  const allItems = data.procurements.filter(
+  const voucherCodes = useMemo(() => buildProcurementCodeMap(data.procurements), [data.procurements]);
+
+  const { displayProcurements, queuedActionsByItem } = useMemo(() => {
+    const relevant = pendingOffline.filter(
+      (q) => q.action === "addProcurement" || q.action === "purchase" || q.action === "verify"
+    );
+    if (!relevant.length) {
+      return {
+        displayProcurements: data.procurements,
+        queuedActionsByItem: new Map<string, QueuedAction>(),
+      };
+    }
+
+    const byItem = new Map<string, QueuedAction>();
+    const updated = data.procurements.map((item) => {
+      const queuedPurchase = relevant.find(
+        (q) => q.action === "purchase" && String(q.payload.id || "") === item.id
+      );
+      if (queuedPurchase) {
+        byItem.set(item.id, queuedPurchase);
+        return {
+          ...item,
+          status: "purchased" as const,
+          actualCost: Number(queuedPurchase.payload.actualCost ?? item.actualCost ?? item.estimatedCost),
+          purchasedBy: data.currentUserId || item.purchasedBy,
+          purchasedAt: queuedPurchase.timestamp,
+        };
+      }
+      const queuedVerify = relevant.find(
+        (q) => q.action === "verify" && String(q.payload.id || "") === item.id
+      );
+      if (queuedVerify) {
+        byItem.set(item.id, queuedVerify);
+        return {
+          ...item,
+          status: "verified" as const,
+          verifiedBy: data.currentUserId || item.verifiedBy,
+          verifiedAt: queuedVerify.timestamp,
+        };
+      }
+      return item;
+    });
+
+    const syntheticAdditions: Procurement[] = [];
+    for (const q of relevant) {
+      if (q.action !== "addProcurement") continue;
+      const synId = `offline-${q.id ?? q.idempotencyKey ?? q.timestamp}`;
+      byItem.set(synId, q);
+      syntheticAdditions.push({
+        id: synId,
+        eventId: String(q.payload.eventId || data.events[0]?.id || ""),
+        itemName: String(q.payload.itemName || t("Queued item")),
+        quantity: String(q.payload.quantity || "1 unit"),
+        estimatedCost: Number(q.payload.estimatedCost) || 0,
+        actualCost: null,
+        status: "needed",
+        purchasedBy: null,
+        purchasedAt: null,
+        verifiedBy: null,
+        verifiedAt: null,
+        createdBy: data.currentUserId || null,
+        createdAt: q.timestamp,
+      });
+    }
+
+    return {
+      displayProcurements: [...syntheticAdditions, ...updated],
+      queuedActionsByItem: byItem,
+    };
+  }, [data.procurements, data.events, data.currentUserId, pendingOffline, t]);
+
+  const allItems = displayProcurements.filter(
     (p) => (eventFilter === "all" || p.eventId === eventFilter) && p.itemName.toLowerCase().includes(search.toLowerCase())
   );
 
@@ -872,7 +954,15 @@ export function ProcurementView({
 
               <div className="board-cards">
                 {colItems.map((item, idx) => (
-                  <ProcurementCard key={item.id} item={item} data={data} open={open} canWork={canWork} index={idx + 1} />
+                  <ProcurementCard
+                    key={item.id}
+                    item={item}
+                    data={data}
+                    open={open}
+                    canWork={canWork}
+                    voucherCode={voucherCodes.get(item.id) || `REQ-26-${String(idx + 1).padStart(2, "0")}`}
+                    queuedAction={queuedActionsByItem.get(item.id)}
+                  />
                 ))}
 
                 {!colItems.length && (
@@ -908,13 +998,15 @@ function ProcurementCard({
   data,
   open,
   canWork,
-  index,
+  voucherCode,
+  queuedAction,
 }: {
   item: Procurement;
   data: WorkspaceData;
   open: OpenModal;
   canWork: boolean;
-  index: number;
+  voucherCode: string;
+  queuedAction?: QueuedAction;
 }) {
   const { t, tx, money } = useI18n();
   const event = data.events.find((e) => e.id === item.eventId);
@@ -930,12 +1022,17 @@ function ProcurementCard({
     new Date(event.startsAt).getTime() >= nowMs - 86400000;
 
   const costDelta = item.actualCost !== null ? item.actualCost - item.estimatedCost : null;
-  const voucherCode = `REQ-26-${String(index).padStart(2, "0")}`;
 
   return (
     <article className={`procurement-card print-tech-slip ${isUrgent && item.status === "needed" ? "procurement-urgent-card" : ""}`}>
       <div className="procurement-card-topbar">
         <span className="voucher-code-tag">{voucherCode}</span>
+        {queuedAction && (
+          <span className="offline-queued-stamp" title={t("Saved locally in offline field queue")}>
+            <CloudOff size={11} />
+            {t("Queued offline")}
+          </span>
+        )}
         {isUrgent && item.status === "needed" && (
           <span className="stamp-needed stamp-urgent">{t("URGENT <48H")}</span>
         )}
@@ -999,21 +1096,31 @@ function ProcurementCard({
 
       {item.receiptPhotoUrl && (
         <div className="procurement-photo-badge" style={{ marginTop: "8px", marginBottom: "4px" }}>
-          <a
-            href={item.receiptPhotoUrl}
-            target="_blank"
-            rel="noreferrer"
+          <button
+            type="button"
             className="arrow-link"
             style={{ fontSize: "11px", display: "inline-flex", alignItems: "center", gap: "5px", color: "var(--ink-mute)" }}
+            onClick={() =>
+              open("lightbox", {
+                title: t("Cash Memo Inspection"),
+                images: [
+                  {
+                    src: item.receiptPhotoUrl!,
+                    caption: item.itemName,
+                    tag: `${voucherCode} · ${t("Cash Memo / Paper Receipt")}`,
+                  },
+                ],
+              })
+            }
             title={t("View attached bill photo")}
           >
             <ReceiptText size={13} />
             <span>{t("Cash memo photo attached")}</span>
-          </a>
+          </button>
         </div>
       )}
 
-      {item.status === "needed" && canWork && (
+      {item.status === "needed" && canWork && !queuedAction && (
         <Button variant="secondary" className="full-width board-action" icon={Plus} onClick={() => open("purchase", item)}>
           {t("Log out-of-pocket purchase")}
         </Button>
@@ -1027,6 +1134,11 @@ function ProcurementCard({
               <span>
                 {tx("<strong>Buyer self-verification blocked.</strong><br/>Rule: <code>verified_by ≠ purchased_by</code>. Awaiting peer at venue.")}
               </span>
+            </div>
+          ) : queuedAction ? (
+            <div className="peer-lock-notice">
+              <CloudOff size={14} />
+              <span>{t("Purchase queued offline. Peer verification unlocks after sync.")}</span>
             </div>
           ) : (
             <Button variant="secondary" className="full-width board-action" icon={ClipboardCheck} onClick={() => open("verify", item)}>
@@ -1057,6 +1169,7 @@ export function CircularsView({ data, open }: Props) {
   const [filter, setFilter] = useState("All notices");
   const user = data.profiles.find((p) => p.id === data.currentUserId);
   const userRole = user?.role || "guest";
+  const circularCodes = useMemo(() => buildCircularCodeMap(data.circulars), [data.circulars]);
   const notices = data.circulars.filter(
     (c) => (filter !== "Pinned" || c.pinned) && `${c.title} ${c.content}`.toLowerCase().includes(search.toLowerCase())
   );
@@ -1070,6 +1183,15 @@ export function CircularsView({ data, open }: Props) {
       >
         {["admin", "organizer"].includes(userRole) && <Button icon={Plus} onClick={() => open("publishCircular")}>{t("Publish circular")}</Button>}
       </PageHeading>
+
+      {userRole === "guest" && (
+        <div className="info-strip mb-6">
+          <Info size={18} />
+          <span>
+            {t("Public Notice Board — showing published campaign field reports and pinned unit advisories. Sign in as a unit member to access internal meeting circulars.")}
+          </span>
+        </div>
+      )}
 
       <div className="standalone-toolbar mb-6">
         <div className="tabs tabs-segmented" role="tablist" aria-label={t("Notice board filter")}>
@@ -1093,7 +1215,7 @@ export function CircularsView({ data, open }: Props) {
       <div className="circulars-grid">
         {notices.map((notice, idx) => {
           const author = data.profiles.find((p) => p.id === notice.authorId);
-          const circularNum = `LOS/JPG/2026/${String(idx + 1).padStart(2, "0")}`;
+          const circularNum = circularCodes.get(notice.id) || `LOS/JPG/2026/${String(idx + 1).padStart(2, "0")}`;
 
           return (
             <article className={`circular-card print-tech-slip ${notice.pinned ? "circular-pinned" : ""}`} key={notice.id}>
@@ -1109,7 +1231,7 @@ export function CircularsView({ data, open }: Props) {
                 {notice.pinned && <span className="stamp-verified stamp-needed">{t("PINNED")}</span>}
               </div>
 
-              <h2><button onClick={() => open("circular", notice)}>{notice.title}</button></h2>
+              <h2><button type="button" onClick={() => open("circular", notice)}>{notice.title}</button></h2>
               <p>{notice.content}</p>
 
                 <div className="circular-card-footer">
@@ -1124,6 +1246,7 @@ export function CircularsView({ data, open }: Props) {
                   )}
                   <div className="circular-actions">
                     <button
+                      type="button"
                       className="button button-secondary button-whatsapp"
                       onClick={() => shareViaWhatsApp(formatCircularBroadcast(notice, locale))}
                       title={t("Share to WhatsApp group")}
@@ -1131,7 +1254,7 @@ export function CircularsView({ data, open }: Props) {
                       <MessageCircle size={13} />
                       {t("WhatsApp")}
                     </button>
-                    <button className="arrow-link" onClick={() => open("circular", notice)}>
+                    <button type="button" className="arrow-link" onClick={() => open("circular", notice)}>
                       {t("Read circular")}
                       <ArrowUpRight size={14} />
                     </button>
@@ -1330,19 +1453,26 @@ export function ResourcesView({ open, data }: { open: OpenModal; data?: Workspac
               const isExpanded = expandedProtocol === r.id;
               return (
                 <article className="demo-protocol-card panel print-tech-slip" key={r.id}>
-                  <div className="protocol-card-head" onClick={() => setExpandedProtocol(isExpanded ? null : r.id)}>
-                    <div className="protocol-title-group">
-                      <span className="stamp-verified stamp-needed text-[length:max(7px,var(--fs-floor,0px))]">{t("EXPOSING FRAUD")}</span>
-                      <h4>{r.title}</h4>
-                      <p>{r.description}</p>
-                    </div>
-                    <div className="protocol-head-actions">
-                      <span className="read-time-pill mono">{r.readTime}</span>
-                      <button className="icon-button" aria-label={t("Toggle details")}>
-                        {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-                      </button>
-                    </div>
-                  </div>
+                  <h4 className="protocol-heading-wrap">
+                    <button
+                      type="button"
+                      className="protocol-card-head protocol-toggle-btn"
+                      aria-expanded={isExpanded}
+                      onClick={() => setExpandedProtocol(isExpanded ? null : r.id)}
+                    >
+                      <span className="protocol-title-group">
+                        <span className="stamp-verified stamp-needed text-[length:max(7px,var(--fs-floor,0px))]">{t("EXPOSING FRAUD")}</span>
+                        <span className="protocol-title-text">{r.title}</span>
+                        <span className="protocol-desc-text">{r.description}</span>
+                      </span>
+                      <span className="protocol-head-actions">
+                        <span className="read-time-pill mono">{r.readTime}</span>
+                        <span className="icon-button protocol-chevron" aria-hidden="true">
+                          {isExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+                        </span>
+                      </span>
+                    </button>
+                  </h4>
 
                   {isExpanded && (
                     <div className="protocol-card-body">
@@ -1659,7 +1789,7 @@ export function SettingsView({
           </div>
           <div className="unit-detail-row">
             <span>{t("PWA Offline Cache")}</span>
-            <strong className="mono">{t("light-of-science-workspace-v5")}</strong>
+            <strong className="mono">{identity.swCache}</strong>
           </div>
           <div className="unit-detail-row">
             <span>{t("Database Backend")}</span>

@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUpRight, Check, ChevronDown, Download, LoaderCircle, Search, User, X, type LucideIcon } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { initials, type Profile } from "@/lib/types";
 import { useI18n, type I18n } from "@/lib/i18n";
 
@@ -79,8 +79,9 @@ export function useModalExit(remove: () => void) {
   return { exiting, close, cancel };
 }
 
-// Several modals can be open at once (search over a dialog). A shared counter keeps the page locked until the last one
-// goes; if each one saved and restored the previous value itself, closing them together could leave the page locked.
+// Ordered stack of mounted modals so Escape only dismisses the topmost modal and focus restoration
+// is skipped when another modal is taking over (e.g., GlobalSearch -> EventDetailModal).
+const activeModalStack: symbol[] = [];
 let scrollLocks = 0;
 let scrollBefore = "";
 function lockPageScroll() {
@@ -92,6 +93,7 @@ function unlockPageScroll() {
 
 export function Modal({ title, subtitle, children, onClose, wide = false }: { title: string; subtitle?: string; children: ReactNode; onClose: () => void; wide?: boolean }) {
   const { t } = useI18n();
+  const headingId = useId();
   const ref = useRef<HTMLDivElement>(null);
   // Parents often pass a fresh function every render; keep the latest in a ref so the effect below runs once per open.
   const onCloseRef = useRef(onClose);
@@ -107,11 +109,21 @@ export function Modal({ title, subtitle, children, onClose, wide = false }: { ti
     sheet.classList.remove("sheet-dragged"); sheet.style.transform = ""; sheet.style.transition = ""; backdrop.style.opacity = "";
   }, [exiting]);
   useEffect(() => {
+    const modalToken = Symbol("modal");
+    activeModalStack.push(modalToken);
     const previous = document.activeElement as HTMLElement | null;
     lockPageScroll();
-    const timer = setTimeout(() => { const el = ref.current?.querySelector<HTMLElement>("input:not([type=hidden]), textarea, select") || ref.current?.querySelector<HTMLElement>("button"); el?.focus(); }, 80);
+    const timer = setTimeout(() => {
+      if (activeModalStack[activeModalStack.length - 1] !== modalToken) return;
+      const el = ref.current?.querySelector<HTMLElement>("input:not([type=hidden]), textarea, select") || ref.current?.querySelector<HTMLElement>("button");
+      el?.focus();
+    }, 80);
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onCloseRef.current();
+      if (activeModalStack[activeModalStack.length - 1] !== modalToken) return;
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        onCloseRef.current();
+      }
       if (event.key === "Tab") {
         const focusable = ref.current?.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex="0"]');
         if (!focusable?.length) return;
@@ -121,7 +133,14 @@ export function Modal({ title, subtitle, children, onClose, wide = false }: { ti
       }
     };
     document.addEventListener("keydown", handleKey);
-    return () => { clearTimeout(timer); unlockPageScroll(); document.removeEventListener("keydown", handleKey); previous?.focus(); };
+    return () => {
+      const idx = activeModalStack.lastIndexOf(modalToken);
+      if (idx >= 0) activeModalStack.splice(idx, 1);
+      clearTimeout(timer);
+      unlockPageScroll();
+      document.removeEventListener("keydown", handleKey);
+      if (activeModalStack.length === 0) previous?.focus();
+    };
   }, []);
 
   // Bottom-sheet layout (phones): drag the handle or the title area downwards to dismiss.
@@ -173,14 +192,14 @@ export function Modal({ title, subtitle, children, onClose, wide = false }: { ti
 
   return (
     <div className={`modal-backdrop${exiting ? " modal-closing" : ""}`} onMouseDown={(e) => { if (e.target === e.currentTarget) onCloseRef.current(); }}>
-      <div ref={ref} className={`modal ${wide ? "modal-wide" : ""}`} role="dialog" aria-modal="true" aria-label={title} onPointerDown={startDrag}>
+      <div ref={ref} className={`modal ${wide ? "modal-wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={headingId} onPointerDown={startDrag}>
         <div className="modal-drag-handle" aria-hidden="true" onClick={() => { if (didDrag.current) { didDrag.current = false; return; } onCloseRef.current(); }} />
         <div className="modal-heading">
           <div>
-            <h2>{title}</h2>
+            <h2 id={headingId}>{title}</h2>
             {subtitle && <p>{subtitle}</p>}
           </div>
-          <button className="icon-button" onClick={() => onCloseRef.current()} aria-label={t("Close dialog")}>
+          <button type="button" className="icon-button" onClick={() => onCloseRef.current()} aria-label={t("Close dialog")}>
             <X size={20} />
           </button>
         </div>
@@ -204,15 +223,31 @@ export function FormField({
   error?: string;
   id?: string;
 }) {
-  const hintId = id && hint ? `${id}-hint` : undefined;
-  const errorId = id && error ? `${id}-error` : undefined;
+  const autoId = useId();
+  const fieldId = id || autoId;
+  const hintId = hint ? `${fieldId}-hint` : undefined;
+  const errorId = error ? `${fieldId}-error` : undefined;
+  const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined;
+
+  let enhancedChildren = children;
+  if (React.isValidElement<{ id?: string; "aria-describedby"?: string; "aria-invalid"?: boolean }>(children)) {
+    const type = children.type;
+    if (typeof type === "string" && ["input", "select", "textarea"].includes(type)) {
+      enhancedChildren = React.cloneElement(children, {
+        id: children.props.id || fieldId,
+        "aria-describedby": children.props["aria-describedby"] || describedBy,
+        "aria-invalid": error ? true : children.props["aria-invalid"],
+      });
+    }
+  }
+
   return (
-    <label className="form-field" htmlFor={id}>
+    <label className="form-field" htmlFor={fieldId}>
       <span>
         {label}
         {required && <span className="required"> *</span>}
       </span>
-      {children}
+      {enhancedChildren}
       {hint && <small id={hintId}>{hint}</small>}
       {error && <small id={errorId} className="form-error-text text-rust font-medium" role="alert">{error}</small>}
     </label>

@@ -489,7 +489,7 @@ export function resetInMemoryState() {
 const demoGoogle = new Map<string, string>([
   [DEMO_ADMIN_ID, "demo.admin@example.org"],
 ]);
-const demoIdempotency = new Map<string, { action: string; message: string; receiptId?: string; createdAt: number }>();
+const demoIdempotency = new Map<string, { action: string; message: string; receiptId?: string; receiptNo?: string; createdAt: number }>();
 
 export function getDemoWorkspace(userId?: string): WorkspaceData {
   const state = getInMemoryState();
@@ -591,7 +591,7 @@ export function getDemoWorkspace(userId?: string): WorkspaceData {
 
 export const demoApplicationsStore: MembershipApplication[] = [];
 
-export async function executeDemoAction(action: string, body: any, currentUserId: string): Promise<{ message: string; receiptId?: string; nextUser?: string; claimCode?: string }> {
+export async function executeDemoAction(action: string, body: any, currentUserId: string): Promise<{ message: string; receiptId?: string; receiptNo?: string; nextUser?: string; claimCode?: string }> {
   const state = getInMemoryState();
   const isPublicAction = ["claimInviteCode", "applyToJoin", "addDonation"].includes(action);
   const foundUser = state.profiles.find((p) => p.id === currentUserId);
@@ -607,6 +607,7 @@ export async function executeDemoAction(action: string, body: any, currentUserId
       return {
         message: `${cached.message} (idempotent duplicate request)`,
         receiptId: cached.receiptId,
+        receiptNo: cached.receiptNo,
         nextUser: foundUser ? foundUser.id : "",
       };
     }
@@ -614,6 +615,7 @@ export async function executeDemoAction(action: string, body: any, currentUserId
 
   let message = "Action completed.";
   let receiptId: string | undefined;
+  let receiptNo: string | undefined;
   let nextUser = foundUser ? foundUser.id : "";
   let generatedCode: string | undefined;
 
@@ -839,6 +841,7 @@ export async function executeDemoAction(action: string, body: any, currentUserId
       };
       state.donations.unshift(newDonation);
       receiptId = donationId;
+      receiptNo = newDonation.receiptNo;
       message = "Donation recorded. Shareable receipt is ready.";
       state.activities.unshift({
         id: uid(7, state.activities.length + 1),
@@ -1016,8 +1019,8 @@ export async function executeDemoAction(action: string, body: any, currentUserId
   }
 
   if (idempotencyKey) {
-    demoIdempotency.set(idempotencyKey, { action, message, receiptId, createdAt: Date.now() });
+    demoIdempotency.set(idempotencyKey, { action, message, receiptId, receiptNo, createdAt: Date.now() });
   }
 
-  return { message, receiptId, nextUser, claimCode: generatedCode };
+  return { message, receiptId, receiptNo, nextUser, claimCode: generatedCode };
 }

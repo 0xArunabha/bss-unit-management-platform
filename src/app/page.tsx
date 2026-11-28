@@ -58,7 +58,12 @@ async function Home() {
   const data = await getWorkspace(authenticatedUserId || undefined);
   return (
     <>
-      <Workspace initialData={data} initialGoogleEmail={pendingGoogleEmail} initialLocale={initialLocale} />
+      <Workspace
+        initialData={data}
+        initialGoogleEmail={pendingGoogleEmail}
+        initialLocale={initialLocale}
+        requireGoogleAuth={isDatabaseConfigured}
+      />
       <SplashReady />
     </>
   );

@@ -4,6 +4,7 @@ import Script from "next/script";
 import { identity } from "@/lib/identity";
 import { LOCALE_COOKIE, LOCALE_STORAGE_KEY } from "@/lib/locale";
 import "./globals.css";
+import "./styles/ui-upgrades.css";
 
 /*
  * Runs before the first paint: puts the saved language on <html lang> so the Bengali font and spacing rules apply

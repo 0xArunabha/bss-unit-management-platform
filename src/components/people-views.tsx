@@ -1,17 +1,18 @@
 "use client";
 
 import { identity } from "@/lib/identity";
-import { ArrowDownLeft, ArrowUpRight, Check, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, ClipboardList, Clock3, HeartHandshake, IdCard, IndianRupee, KeyRound, MessageCircle, MessageSquare, Plus, ReceiptText, Search, Send, ShieldCheck, Unlink, UserPlus, Users, Wallet } from "lucide-react";
-import { useState, useRef, useEffect } from "react";
-import { type WorkspaceData, type DuesRecord, type Donation, type PerformAction, type Role, months } from "@/lib/types";
+import { ArrowDownLeft, ArrowUpRight, Check, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, ClipboardList, Clock3, CloudOff, Eye, HeartHandshake, IdCard, IndianRupee, MessageSquare, Plus, ReceiptText, Search, ShieldCheck, UserPlus, Users, Wallet } from "lucide-react";
+import { useMemo, useState, useRef, useEffect } from "react";
+import { type WorkspaceData, type Donation, type PerformAction, type Role, months } from "@/lib/types";
 import { Badge, Button, EmptyState, ExportButton, PageHeading, SearchInput, Select, downloadCsv } from "@/components/ui";
 import { useI18n } from "@/lib/i18n";
 import { getMemberDesignations } from "@/lib/teams";
-import { formatDuesReminderBroadcast, shareViaWhatsApp } from "@/lib/whatsapp";
+import { buildMemberCodeMap } from "@/lib/record-codes";
+import type { QueuedAction } from "@/lib/offline-queue";
 import { hapticTap } from "@/lib/haptics";
 import type { OpenModal } from "@/components/overview";
 
-type Props = { data: WorkspaceData; open: OpenModal; perform?: PerformAction };
+type Props = { data: WorkspaceData; open: OpenModal; perform?: PerformAction; pendingOffline?: QueuedAction[] };
 /** Role names as written in CSV exports, which stay in English whatever the app language. */
 const ROLE_EN: Record<string, string> = { admin: "Executive", organizer: "Organizer", volunteer: "Volunteer", member: "Member" };
 
@@ -29,11 +30,12 @@ function getDonorBadge(d: Donation): { label: string; tone: string } {
   return { label: "CITIZEN", tone: "sage" };
 }
 
-export function MembersView({ data, open, perform }: Props) {
+export function MembersView({ data, open }: Props) {
   const { locale, t, tx, num, money, fmtDate, roleName } = useI18n();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(0);
+  const memberCodes = useMemo(() => buildMemberCodeMap(data.profiles), [data.profiles]);
   const current = data.profiles.find((p) => p.id === data.currentUserId) || data.profiles[0] || {
     id: "",
     fullName: t("Public Visitor"),
@@ -130,7 +132,7 @@ export function MembersView({ data, open, perform }: Props) {
                       ? ["Member Code", "Name", "Role", "Status", "Monthly pledge", "Unpaid months", "Joined", "Google Account"]
                       : ["Member Code", "Name", "Role", "Status", "Monthly pledge", "Unpaid months", "Joined"],
                     ...people.map((p, idx) => [
-                      `JPG-${String(idx + 1).padStart(3, "0")}`,
+                      memberCodes.get(p.id) || `JPG-${String(idx + 1).padStart(3, "0")}`,
                       p.fullName,
                       ROLE_EN[p.role] || p.role,
                       p.status,
@@ -150,17 +152,17 @@ export function MembersView({ data, open, perform }: Props) {
           <table className="data-table member-table">
             <thead>
               <tr>
-                <th>{t("CODE & MEMBER")}</th>
-                <th>{t("ROLE")}</th>
-                <th>{t("MONTHLY PLEDGE")}</th>
-                <th>{t("DUES AUDIT STATUS")}</th>
-                <th>{t("ENROLLED")}</th>
-                <th>{t("ACTION")}</th>
+                <th scope="col">{t("CODE & MEMBER")}</th>
+                <th scope="col">{t("ROLE")}</th>
+                <th scope="col">{t("MONTHLY PLEDGE")}</th>
+                <th scope="col">{t("DUES AUDIT STATUS")}</th>
+                <th scope="col">{t("ENROLLED")}</th>
+                <th scope="col">{t("ACTION")}</th>
               </tr>
             </thead>
             <tbody>
               {shown.map((p, index) => {
-                const memberCode = `JPG-${String(page * 12 + index + 1).padStart(3, "0")}`;
+                const memberCode = memberCodes.get(p.id) || `JPG-${String(page * 12 + index + 1).padStart(3, "0")}`;
                 const isOverdue = p.status === "inactive" || (p.unpaidMonths || 0) >= 6;
                 const designations = getMemberDesignations(p.fullName);
 
@@ -172,13 +174,19 @@ export function MembersView({ data, open, perform }: Props) {
                           type="button"
                           className="member-code-tag cursor-pointer"
                           style={{ cursor: "pointer", transition: "transform 0.15s ease" }}
-                          onClick={() => open("idCard", { member: p, memberCode })}
-                          title={t("Click to view Official ID Card")}
+                          onClick={() => open("memberDetail", { member: p, memberCode })}
+                          title={t("View member profile & actions")}
                         >
                           {memberCode}
                         </button>
                         <span>
-                          <strong>{p.fullName}</strong>
+                          <button
+                            type="button"
+                            className="member-name-trigger"
+                            onClick={() => open("memberDetail", { member: p, memberCode })}
+                          >
+                            <strong>{p.fullName}</strong>
+                          </button>
                           {designations.primaryTitleEn !== "Unit Member & Field Advocate" && (
                             <span className="id-card-team-pill" style={{ display: "inline-block", marginTop: "3px" }}>
                               {locale === "bn" ? designations.primaryTitleBn : designations.primaryTitleEn}
@@ -228,8 +236,15 @@ export function MembersView({ data, open, perform }: Props) {
                     </td>
                     <td>
                       <div className="table-actions-cluster">
+                        {canCollect && (
+                          <button type="button" className="table-action" onClick={() => open("dues", { memberId: p.id })}>
+                            {t("Collect dues")}
+                            <ArrowUpRight size={14} />
+                          </button>
+                        )}
                         {(isExecutive || p.id === data.currentUserId) && (
                           <button
+                            type="button"
                             className="table-action"
                             onClick={() => open("idCard", { member: p, memberCode })}
                             title={t("View & print official digital member ID card")}
@@ -238,60 +253,15 @@ export function MembersView({ data, open, perform }: Props) {
                             {t("ID Card")}
                           </button>
                         )}
-                        {isExecutive && (
-                          <button
-                            className="table-action"
-                            style={{ color: "#1fa851" }}
-                            onClick={() => shareViaWhatsApp(formatDuesReminderBroadcast(p, locale))}
-                            title={t("Share member contribution status via WhatsApp")}
-                          >
-                            <MessageCircle size={14} />
-                            {t("WhatsApp")}
-                          </button>
-                        )}
-                        {canCollect && (
-                          <button className="table-action" onClick={() => open("dues", { memberId: p.id })}>
-                            {t("Collect dues")}
-                            <ArrowUpRight size={14} />
-                          </button>
-                        )}
-                        {isExecutive && !p.hasGoogleLinked && (
-                          <button
-                            className="table-action table-action-muted"
-                            title={t("Issue single-use invite code for this member")}
-                            onClick={async () => {
-                              if (perform) {
-                                const res = await perform("issueClaimCode", { memberId: p.id });
-                                if (res && res.claimCode) {
-                                  open("showInviteCode", { code: res.claimCode, message: res.message });
-                                }
-                              }
-                            }}
-                          >
-                            <KeyRound size={14} />
-                            {t("Issue Code")}
-                          </button>
-                        )}
-                        {isExecutive && p.hasGoogleLinked && (
-                          <button
-                            className="table-action table-action-muted"
-                            title={t("Unlink Google account so member can re-claim")}
-                            onClick={() => {
-                              open("confirm", {
-                                title: t("Unlink Google Account"),
-                                message: t("Unlink Google account for {fullName}? They will require a new invite code to log in.", { fullName: p.fullName }),
-                                confirmLabel: t("Unlink Account"),
-                                tone: "rust",
-                                onConfirm: async () => {
-                                  if (perform) await perform("unlinkGoogle", { memberId: p.id });
-                                },
-                              });
-                            }}
-                          >
-                            <Unlink size={14} />
-                            {t("Unlink")}
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          className="table-action table-action-muted"
+                          onClick={() => open("memberDetail", { member: p, memberCode })}
+                          title={t("Inspect profile, WhatsApp & credentials")}
+                        >
+                          <Eye size={14} />
+                          {t("Details")}
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -303,7 +273,7 @@ export function MembersView({ data, open, perform }: Props) {
 
         <div className="mobile-member-cards">
           {shown.map((p, index) => {
-            const memberCode = `JPG-${String(page * 12 + index + 1).padStart(3, "0")}`;
+            const memberCode = memberCodes.get(p.id) || `JPG-${String(page * 12 + index + 1).padStart(3, "0")}`;
             const isOverdue = p.status === "inactive" || (p.unpaidMonths || 0) >= 6;
             const designations = getMemberDesignations(p.fullName);
 
@@ -314,8 +284,8 @@ export function MembersView({ data, open, perform }: Props) {
                     <button
                       type="button"
                       className="member-code-tag cursor-pointer"
-                      onClick={() => open("idCard", { member: p, memberCode })}
-                      title={t("Click to view Official ID Card")}
+                      onClick={() => open("memberDetail", { member: p, memberCode })}
+                      title={t("View member profile & actions")}
                     >
                       {memberCode}
                     </button>
@@ -381,23 +351,14 @@ export function MembersView({ data, open, perform }: Props) {
 
                 <div className="mobile-member-card-actions">
                   {canCollect && (
-                    <button className="mobile-card-action-btn primary" onClick={() => { hapticTap(); open("dues", { memberId: p.id }); }}>
+                    <button type="button" className="mobile-card-action-btn primary" onClick={() => { hapticTap(); open("dues", { memberId: p.id }); }}>
                       <IndianRupee size={13} />
                       {t("Collect dues")}
                     </button>
                   )}
-                  {isExecutive && (
-                    <button
-                      className="mobile-card-action-btn whatsapp"
-                      onClick={() => { hapticTap(); shareViaWhatsApp(formatDuesReminderBroadcast(p, locale)); }}
-                      title={t("Share member contribution status via WhatsApp")}
-                    >
-                      <MessageCircle size={13} />
-                      {t("WhatsApp")}
-                    </button>
-                  )}
                   {(isExecutive || p.id === data.currentUserId) && (
                     <button
+                      type="button"
                       className="mobile-card-action-btn"
                       onClick={() => { hapticTap(); open("idCard", { member: p, memberCode }); }}
                       title={t("View & print official digital member ID card")}
@@ -406,43 +367,14 @@ export function MembersView({ data, open, perform }: Props) {
                       {t("ID Card")}
                     </button>
                   )}
-                  {isExecutive && !p.hasGoogleLinked && (
-                    <button
-                      className="mobile-card-action-btn primary"
-                      title={t("Issue single-use invite code for this member")}
-                      onClick={async () => {
-                        if (perform) {
-                          const res = await perform("issueClaimCode", { memberId: p.id });
-                          if (res && res.claimCode) {
-                            open("showInviteCode", { code: res.claimCode, message: res.message });
-                          }
-                        }
-                      }}
-                    >
-                      <KeyRound size={13} />
-                      {t("Issue Code")}
-                    </button>
-                  )}
-                  {isExecutive && p.hasGoogleLinked && (
-                    <button
-                      className="mobile-card-action-btn muted"
-                      title={t("Unlink Google account")}
-                      onClick={() => {
-                        open("confirm", {
-                          title: t("Unlink Google Account"),
-                          message: t("Unlink Google account for {fullName}?", { fullName: p.fullName }),
-                          confirmLabel: t("Unlink Account"),
-                          tone: "rust",
-                          onConfirm: async () => {
-                            if (perform) await perform("unlinkGoogle", { memberId: p.id });
-                          },
-                        });
-                      }}
-                    >
-                      <Unlink size={13} />
-                      {t("Unlink")}
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    className="mobile-card-action-btn"
+                    onClick={() => { hapticTap(); open("memberDetail", { member: p, memberCode }); }}
+                  >
+                    <Eye size={13} />
+                    {t("Details")}
+                  </button>
                 </div>
               </article>
             );
@@ -465,13 +397,15 @@ export function MembersView({ data, open, perform }: Props) {
   );
 }
 
-export function DuesView({ data, open }: Props) {
-  const { locale, t, tx, num, money, fmtDate, monthShort } = useI18n();
+export function DuesView({ data, open, pendingOffline = [] }: Props) {
+  const { t, tx, num, money, fmtDate, monthShort } = useI18n();
   const now = new Date();
   const [year, setYear] = useState(String(now.getFullYear()));
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(0);
+  const memberCodes = useMemo(() => buildMemberCodeMap(data.profiles), [data.profiles]);
+  const pendingDuesOffline = pendingOffline.filter((a) => a.action === "collectDues");
   const user = data.profiles.find((p) => p.id === data.currentUserId);
   const isExecutive = user ? user.role === "admin" : false;
   const canCollect = user ? user.role !== "member" : false;
@@ -531,11 +465,11 @@ export function DuesView({ data, open }: Props) {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>{t("MONTH & YEAR")}</th>
-                  <th>{t("CONTRIBUTION")}</th>
-                  <th>{t("PAYMENT MODE")}</th>
-                  <th>{t("DATE RECORDED")}</th>
-                  <th>{t("DIGITAL SLIP")}</th>
+                  <th scope="col">{t("MONTH & YEAR")}</th>
+                  <th scope="col">{t("CONTRIBUTION")}</th>
+                  <th scope="col">{t("PAYMENT MODE")}</th>
+                  <th scope="col">{t("DATE RECORDED")}</th>
+                  <th scope="col">{t("DIGITAL SLIP")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -560,7 +494,7 @@ export function DuesView({ data, open }: Props) {
         {canCollect && (
           <section className="panel" style={{ padding: "24px", marginTop: "24px", textAlign: "center" }}>
             <div style={{ maxWidth: "560px", margin: "0 auto" }}>
-              <IndianRupee size={36} style={{ color: "var(--brand, #0066cc)", margin: "0 auto 12px" }} />
+              <IndianRupee size={36} className="workbench-hero-icon" />
               <h3 style={{ margin: "0 0 8px 0" }}>{t("Field Dues Collection Workbench")}</h3>
               <p style={{ color: "var(--muted, #666)", lineHeight: 1.5, marginBottom: "20px" }}>
                 {t("As an organizer or volunteer, you are authorized to collect cash or UPI dues from fellow unit members during conventions and meetings. Member status updates instantly.")}
@@ -603,9 +537,22 @@ export function DuesView({ data, open }: Props) {
         title={t("12-Month Treasury Matrix.")}
         description={t("Full tabular ledger grid displaying dues payment status, collector attribution, advance lump-sum mapping, and remaining balances for {fullName}.", { fullName: t(identity.fullName) })}
       >
-        <ExportButton onClick={() => downloadCsv(`${identity.filePrefix}-dues-${year}.csv`, [["Member Code", "Member Name", ...months, "Year Total"], ...people.map((p, idx) => [`JPG-${String(idx + 1).padStart(3, "0")}`, p.fullName, ...months.map((_, m) => lookup.get(`${p.id}-${m + 1}`)?.amount || ""), payments.filter((d) => d.memberId === p.id).reduce((s, d) => s + d.amount, 0)])])} />
+        <ExportButton onClick={() => downloadCsv(`${identity.filePrefix}-dues-${year}.csv`, [["Member Code", "Member Name", ...months, "Year Total"], ...people.map((p, idx) => [memberCodes.get(p.id) || `JPG-${String(idx + 1).padStart(3, "0")}`, p.fullName, ...months.map((_, m) => lookup.get(`${p.id}-${m + 1}`)?.amount || ""), payments.filter((d) => d.memberId === p.id).reduce((s, d) => s + d.amount, 0)])])} />
         {canCollect && <Button icon={Plus} onClick={() => open("dues")}>{t("Collect dues")}</Button>}
       </PageHeading>
+
+      {pendingDuesOffline.length > 0 && (
+        <div className="offline-queued-strip mb-5" role="status">
+          <CloudOff size={15} />
+          <span>
+            {t("{count} dues entries queued offline — will map to ledger once synced.", { count: num(pendingDuesOffline.length) })}
+          </span>
+          <button type="button" className="arrow-link" onClick={() => open("offlineQueue")}>
+            {t("Inspect queue")}
+            <ArrowUpRight size={13} />
+          </button>
+        </div>
+      )}
 
       <div className="mini-stats-grid">
         <MiniStat icon={Wallet} title={t("Ledger collected in {year}", { year: Number(year) })} value={money(yearTotal)} detail={t("Cash, UPI & Bank transfers audited by unit executives")} />
@@ -655,19 +602,19 @@ export function DuesView({ data, open }: Props) {
           <table className="data-table dues-matrix print-ruled-ledger">
             <thead>
               <tr>
-                <th>{t("MEMBER & PLEDGE")}</th>
+                <th scope="col">{t("MEMBER & PLEDGE")}</th>
                 {months.map((m, index) => (
-                  <th key={m} className={index === now.getMonth() && Number(year) === now.getFullYear() ? "current-month" : ""}>
+                  <th scope="col" key={m} className={index === now.getMonth() && Number(year) === now.getFullYear() ? "current-month" : ""}>
                     {monthShort(index).toUpperCase()}
                     {index === now.getMonth() && Number(year) === now.getFullYear() && <span className="month-indicator" />}
                   </th>
                 ))}
-                <th>{t("YEAR TOTAL")}</th>
+                <th scope="col">{t("YEAR TOTAL")}</th>
               </tr>
             </thead>
             <tbody>
               {shown.map((p, pIdx) => {
-                const memberCode = `JPG-${String(page * 10 + pIdx + 1).padStart(3, "0")}`;
+                const memberCode = memberCodes.get(p.id) || `JPG-${String(page * 10 + pIdx + 1).padStart(3, "0")}`;
                 return (
                   <tr key={p.id}>
                     <td>
@@ -677,14 +624,6 @@ export function DuesView({ data, open }: Props) {
                           <strong>{p.fullName}</strong>
                           <small>
                             {t("{amount} / mo", { amount: money(p.monthlyPledge) })}
-                            <button
-                              type="button"
-                              style={{ marginLeft: "7px", color: "#20ba59", cursor: "pointer", display: "inline-flex", verticalAlign: "middle" }}
-                              onClick={() => shareViaWhatsApp(formatDuesReminderBroadcast(p, locale))}
-                              title={t("Send dues statement via WhatsApp")}
-                            >
-                              <MessageCircle size={12} />
-                            </button>
                           </small>
                         </span>
                       </div>
@@ -751,11 +690,12 @@ export function DuesView({ data, open }: Props) {
   );
 }
 
-export function DonationsView({ data, open }: Props) {
+export function DonationsView({ data, open, pendingOffline = [] }: Props) {
   const { t, money, fmtDate, monthShort, num } = useI18n();
   const [search, setSearch] = useState("");
   const [method, setMethod] = useState("all");
   const [page, setPage] = useState(0);
+  const pendingDonationOffline = pendingOffline.filter((a) => a.action === "addDonation");
   const user = data.profiles.find((p) => p.id === data.currentUserId);
   const isExecutive = user ? user.role === "admin" : false;
   const canRecord = user ? user.role !== "member" : false;
@@ -779,7 +719,7 @@ export function DonationsView({ data, open }: Props) {
 
         <section className="panel record-only-panel" style={{ padding: "36px", textAlign: "center" }}>
           <div style={{ maxWidth: "560px", margin: "0 auto" }}>
-            <HeartHandshake size={48} style={{ color: "var(--brand, #0066cc)", margin: "0 auto 16px" }} />
+            <HeartHandshake size={48} className="workbench-hero-icon" />
             <h2 style={{ fontSize: "1.25rem", fontWeight: 700, marginBottom: "8px" }}>
               {canRecord ? t("Field Donation Workbench (Record Only)") : t("Grassroots Science Movement Solidarity")}
             </h2>
@@ -824,6 +764,19 @@ export function DonationsView({ data, open }: Props) {
         {canManage && <Button icon={Plus} onClick={() => open("donation")}>{t("Record donation")}</Button>}
       </PageHeading>
 
+      {pendingDonationOffline.length > 0 && (
+        <div className="offline-queued-strip mb-5" role="status">
+          <CloudOff size={15} />
+          <span>
+            {t("{count} donations queued offline — slips will issue once synced.", { count: num(pendingDonationOffline.length) })}
+          </span>
+          <button type="button" className="arrow-link" onClick={() => open("offlineQueue")}>
+            {t("Inspect queue")}
+            <ArrowUpRight size={13} />
+          </button>
+        </div>
+      )}
+
       <div className="mini-stats-grid">
         <MiniStat icon={HeartHandshake} title={t("Total donation fund")} value={money(total)} detail={t("External contributions powering public science conventions")} tone="lavender" />
         <MiniStat icon={Wallet} title={t("{month} {year} contributions", { month: monthShort(now.getMonth()), year: now.getFullYear() })} value={money(monthly)} detail={t("Audited cash, UPI, and bank transfers")} tone="sage" />
@@ -853,13 +806,13 @@ export function DonationsView({ data, open }: Props) {
           <table className="data-table donation-table">
             <thead>
               <tr>
-                <th>{t("DONOR & TYPE")}</th>
-                <th>{t("DATE")}</th>
-                <th>{t("CONTRIBUTION")}</th>
-                <th>{t("INSTRUMENT")}</th>
-                <th>{t("ALLOCATION PURPOSE")}</th>
-                <th>{t("SMS CONFIRMATION")}</th>
-                <th>{t("DIGITAL SLIP")}</th>
+                <th scope="col">{t("DONOR & TYPE")}</th>
+                <th scope="col">{t("DATE")}</th>
+                <th scope="col">{t("CONTRIBUTION")}</th>
+                <th scope="col">{t("INSTRUMENT")}</th>
+                <th scope="col">{t("ALLOCATION PURPOSE")}</th>
+                <th scope="col">{t("SMS CONFIRMATION")}</th>
+                <th scope="col">{t("DIGITAL SLIP")}</th>
               </tr>
             </thead>
             <tbody>

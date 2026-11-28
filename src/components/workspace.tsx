@@ -5,7 +5,7 @@ import { authClient } from "@/lib/auth-client";
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, Atom, Bell, BookOpen, CalendarDays, Check, CheckCheck, ChevronDown, ChevronsUpDown, CircleCheck, CircleHelp, ClipboardList, CloudLightning, Command, ExternalLink, Flame, HeartHandshake, IdCard, KeyRound, LayoutDashboard, LogIn, LogOut, MapPin, Megaphone, Menu, Package, RefreshCw, Search, Settings, User, Users, Wallet, WifiOff, X, type LucideIcon } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type TouchEvent as ReactTouchEvent } from "react";
 import { type WorkspaceData, type View, type ActionResult, type Role } from "@/lib/types";
-import { enqueueOfflineAction, getPendingOfflineActions, subscribeOfflineQueue, syncOfflineQueue } from "@/lib/offline-queue";
+import { enqueueOfflineAction, getPendingOfflineActions, subscribeOfflineQueueItems, syncOfflineQueue, type QueuedAction } from "@/lib/offline-queue";
 import { Avatar, Badge, Button, Modal, ModalExiting, relativeTime, useModalExit } from "@/components/ui";
 import { Overview } from "@/components/overview";
 import { MembersView, DuesView, DonationsView } from "@/components/people-views";
@@ -20,10 +20,46 @@ import { useFirstFlush, FirstFlushLeaves } from "@/components/first-flush-easter
 
 type InstallPrompt = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 
-export default function Workspace({ initialData, initialGoogleEmail, initialLocale }: { initialData: WorkspaceData; initialGoogleEmail?: string | null; initialLocale?: Locale }) {
+const VALID_VIEWS: readonly View[] = [
+  "overview",
+  "members",
+  "dues",
+  "donations",
+  "campaigns",
+  "events",
+  "procurement",
+  "circulars",
+  "resources",
+  "settings",
+];
+
+function workspaceFingerprint(ws: WorkspaceData): string {
+  return [
+    ws.activities[0]?.id ?? "",
+    ws.profiles.length,
+    ws.dues.length,
+    ws.donations.length,
+    ws.events.length,
+    ws.circulars.length,
+    ws.applications?.length ?? 0,
+    ws.procurements.map((p) => `${p.id}:${p.status}:${p.actualCost ?? ""}`).join(","),
+  ].join("|");
+}
+
+export default function Workspace({
+  initialData,
+  initialGoogleEmail,
+  initialLocale,
+  requireGoogleAuth = false,
+}: {
+  initialData: WorkspaceData;
+  initialGoogleEmail?: string | null;
+  initialLocale?: Locale;
+  requireGoogleAuth?: boolean;
+}) {
   return (
     <I18nProvider initialLocale={initialLocale}>
-      <WorkspaceInner initialData={initialData} initialGoogleEmail={initialGoogleEmail} />
+      <WorkspaceInner initialData={initialData} initialGoogleEmail={initialGoogleEmail} requireGoogleAuth={requireGoogleAuth} />
     </I18nProvider>
   );
 }
@@ -65,7 +101,15 @@ function subscribeStorage(callback: () => void) {
   return () => window.removeEventListener("storage", callback);
 }
 
-function WorkspaceInner({ initialData, initialGoogleEmail }: { initialData: WorkspaceData; initialGoogleEmail?: string | null }) {
+function WorkspaceInner({
+  initialData,
+  initialGoogleEmail,
+  requireGoogleAuth = false,
+}: {
+  initialData: WorkspaceData;
+  initialGoogleEmail?: string | null;
+  requireGoogleAuth?: boolean;
+}) {
   const { locale, setLocale, t, tx, ts, tc, num, fmtDate, roleName } = useI18n();
   const isApple = useSyncExternalStore(subscribeNothing, getApplePlatform, getApplePlatformServer);
   const identityRef = identity;
@@ -74,6 +118,8 @@ function WorkspaceInner({ initialData, initialGoogleEmail }: { initialData: Work
   const shown = useMemo(() => localizeData(data, { locale, t, tc, ts }), [data, locale, t, tc, ts]);
   const [view, setView] = useState<View>("overview");
   const [eventFilter, setEventFilter] = useState("all");
+  const [campaignTab, setCampaignTab] = useState<"active" | "archive">("active");
+  const [procurementStage, setProcurementStage] = useState("all");
   const [modal, setModal] = useState<ModalState>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [popover, setPopover] = useState<"notifications" | "account" | "sidebarAccount" | null>(null);
@@ -92,10 +138,12 @@ function WorkspaceInner({ initialData, initialGoogleEmail }: { initialData: Work
   );
   const unread = Boolean(latestActivityId && isUnreadInStorage && dismissedActivityId !== latestActivityId);
   const [pushEnabled, setPushEnabled] = useState(false);
-  const [offlineCount, setOfflineCount] = useState(0);
+  const [pendingOffline, setPendingOffline] = useState<QueuedAction[]>([]);
+  const offlineCount = pendingOffline.length;
   const [syncing, setSyncing] = useState(false);
   const installPrompt = useRef<InstallPrompt | null>(null);
   const lastActivity = useRef(initialData.activities[0]?.id);
+  const lastFingerprint = useRef(workspaceFingerprint(initialData));
   const [showLogin, setShowLogin] = useState(Boolean(initialGoogleEmail));
   const isAuthorized = Boolean(data.currentUserId);
 
@@ -156,17 +204,22 @@ function WorkspaceInner({ initialData, initialGoogleEmail }: { initialData: Work
         { view: "procurement", label: t("Procurement"), icon: ClipboardList },
       ];
 
-  const knowledgeItems: { view: View; label: string; icon: LucideIcon }[] = isGuest
-    ? [
-        { view: "resources", label: t("Science resources"), icon: BookOpen },
-      ]
-    : [
-        { view: "circulars", label: t("Circulars & notices"), icon: Megaphone },
-        { view: "resources", label: t("Science resources"), icon: BookOpen },
-      ];
+  const knowledgeItems: { view: View; label: string; icon: LucideIcon }[] = [
+    { view: "circulars", label: t("Circulars & notices"), icon: Megaphone },
+    { view: "resources", label: t("Science resources"), icon: BookOpen },
+  ];
   const needed = data.procurements.filter((p) => p.status === "needed").length;
   // Five tabs and a top bar share ~390px, so the long sidebar names ("Membership dues") get short forms on phones.
-  const shortLabels: Partial<Record<View, string>> = { members: t("Members"), dues: t("Dues"), campaigns: t("Campaigns"), events: t("Calendar"), circulars: t("Circulars"), resources: t("Resources"), settings: t("Settings") };
+  const shortLabels: Partial<Record<View, string>> = {
+    members: t("Members"),
+    dues: t("Dues"),
+    procurement: t("Procure"),
+    campaigns: t("Campaigns"),
+    events: t("Calendar"),
+    circulars: t("Circulars"),
+    resources: t("Resources"),
+    settings: t("Settings"),
+  };
   const notify = useCallback((message: string) => setToast({ message }), []);
   const { leaves, triggerFirstFlush } = useFirstFlush(notify, locale);
   // Closing plays an exit animation first. Opening another modal while one is still leaving cancels that exit.
@@ -233,7 +286,7 @@ function WorkspaceInner({ initialData, initialGoogleEmail }: { initialData: Work
   };
 
   useEffect(() => {
-    return subscribeOfflineQueue(setOfflineCount);
+    return subscribeOfflineQueueItems(setPendingOffline);
   }, []);
 
   const triggerSync = useCallback(async () => {
@@ -257,7 +310,10 @@ function WorkspaceInner({ initialData, initialGoogleEmail }: { initialData: Work
       if (synced > 0) {
         notify(t(synced === 1 ? "⚡ Synced {count} field operation successfully with unit server." : "⚡ Synced {count} field operations successfully with unit server.", { count: synced }));
         const fresh = await fetch("/api/workspace").then((r) => r.json()).catch(() => null);
-        if (fresh) setData(fresh);
+        if (fresh) {
+          lastFingerprint.current = workspaceFingerprint(fresh);
+          setData(fresh);
+        }
       }
       if (failed > 0) {
         notify(t(failed === 1 ? "⚠️ {count} queued item could not be synced: {reason}" : "⚠️ {count} queued items could not be synced: {reason}", { count: failed, reason: ts(String(errors[0])) }));
@@ -267,10 +323,10 @@ function WorkspaceInner({ initialData, initialGoogleEmail }: { initialData: Work
     }
   }, [notify, t, ts]);
 
-  const navigate = useCallback((target: View, eventId?: string) => {
+  const navigate = useCallback((target: View, eventId?: string, subFilter?: string) => {
     hapticTap(8);
     let resolvedTarget = target;
-    if (isGuest && !["overview", "campaigns", "events", "resources"].includes(target)) {
+    if (isGuest && !["overview", "campaigns", "events", "circulars", "resources"].includes(target)) {
       resolvedTarget = "overview";
     }
     if (userRole === "member" && ["procurement", "donations"].includes(target)) {
@@ -278,8 +334,19 @@ function WorkspaceInner({ initialData, initialGoogleEmail }: { initialData: Work
     }
     const update = () => {
       setView(resolvedTarget); setSidebarOpen(false); setPopover(null); setSearchOpen(false);
-      if (resolvedTarget === "procurement") setEventFilter(eventId || "all");
-      const url = resolvedTarget === "overview" ? "/" : `/?view=${resolvedTarget}${eventId ? `&event=${eventId}` : ""}`;
+      if (resolvedTarget === "campaigns") {
+        setCampaignTab(subFilter === "archive" ? "archive" : "active");
+      }
+      if (resolvedTarget === "procurement") {
+        setEventFilter(eventId || "all");
+        setProcurementStage(subFilter || "all");
+      }
+      let url = resolvedTarget === "overview" ? "/" : `/?view=${resolvedTarget}`;
+      if (resolvedTarget === "campaigns" && subFilter === "archive") url += "&tab=archive";
+      if (resolvedTarget === "procurement") {
+        if (eventId && eventId !== "all") url += `&event=${eventId}`;
+        if (subFilter && subFilter !== "all") url += `&stage=${subFilter}`;
+      }
       window.history.pushState(null, "", url);
       window.scrollTo({ top: 0, behavior: "instant" });
     };
@@ -293,7 +360,15 @@ function WorkspaceInner({ initialData, initialGoogleEmail }: { initialData: Work
     }
   }, [isGuest, userRole]);
   useEffect(() => {
-    const readLocation = () => { const params = new URLSearchParams(window.location.search); const target = params.get("view"); setView(target && target in labels ? target as View : "overview"); setEventFilter(params.get("event") || "all"); };
+    const readLocation = () => {
+      const params = new URLSearchParams(window.location.search);
+      const target = params.get("view") as View | null;
+      const valid = Boolean(target && VALID_VIEWS.includes(target));
+      setView(valid && target ? target : "overview");
+      setEventFilter(params.get("event") || "all");
+      setCampaignTab(params.get("tab") === "archive" ? "archive" : "active");
+      setProcurementStage(params.get("stage") || "all");
+    };
     readLocation();
     window.addEventListener("popstate", readLocation);
     const connected = () => {
@@ -313,7 +388,7 @@ function WorkspaceInner({ initialData, initialGoogleEmail }: { initialData: Work
       window.removeEventListener("beforeinstallprompt", onInstall);
       navigator.serviceWorker?.removeEventListener("message", onSwMessage);
     };
-  }, [triggerSync, labels]);
+  }, [triggerSync]);
   useEffect(() => {
     const handler = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearchOpen((v) => !v); setPopover(null); } if (e.key === "Escape") { setPopover(null); setSidebarOpen(false); } };
     const click = (e: MouseEvent) => { if (!(e.target as HTMLElement).closest("[data-popover]")) setPopover(null); };
@@ -329,8 +404,9 @@ function WorkspaceInner({ initialData, initialGoogleEmail }: { initialData: Work
         const response = await fetch("/api/workspace", { cache: "no-store" }); if (!response.ok) return;
         const updated: WorkspaceData = await response.json();
         if (!cancelled) {
-          // Avoid triggering expensive component tree re-renders if no activities or profiles changed
-          if (lastActivity.current !== updated.activities[0]?.id || updated.profiles.length !== data.profiles.length) {
+          const nextFingerprint = workspaceFingerprint(updated);
+          if (lastFingerprint.current !== nextFingerprint) {
+            lastFingerprint.current = nextFingerprint;
             setData(updated);
             if (lastActivity.current && updated.activities[0]?.id !== lastActivity.current) {
               setDismissedActivityId(null);
@@ -372,7 +448,11 @@ function WorkspaceInner({ initialData, initialGoogleEmail }: { initialData: Work
       const response = await fetch("/api/workspace", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, ...actionPayload }) });
       const result = await response.json();
       if (!response.ok) throw new Error(ts(result.error) || t("Unable to save this record."));
-      setData(result.data); lastActivity.current = result.data.activities[0]?.id; setDismissedActivityId(null); notify(ts(result.message));
+      setData(result.data);
+      lastFingerprint.current = workspaceFingerprint(result.data);
+      lastActivity.current = result.data.activities[0]?.id;
+      setDismissedActivityId(null);
+      notify(ts(result.message));
       hapticSuccess();
       return result as ActionResult;
     } catch (error) {
@@ -441,11 +521,20 @@ function WorkspaceInner({ initialData, initialGoogleEmail }: { initialData: Work
   );
 
   if (!isAuthorized && showLogin) {
-    return <LoginScreen data={data} perform={perform} onContinueAsGuest={() => setShowLogin(false)} initialGoogleEmail={initialGoogleEmail} />;
+    return (
+      <LoginScreen
+        data={data}
+        perform={perform}
+        onContinueAsGuest={() => setShowLogin(false)}
+        initialGoogleEmail={initialGoogleEmail}
+        requireGoogleAuth={requireGoogleAuth}
+      />
+    );
   }
 
   return <div className="workspace-app">
     <button
+      type="button"
       className={`sidebar-overlay ${sidebarOpen ? "sidebar-overlay-visible" : ""}`}
       onClick={() => setSidebarOpen(false)}
       aria-label={t("Close navigation")}
@@ -453,34 +542,39 @@ function WorkspaceInner({ initialData, initialGoogleEmail }: { initialData: Work
       tabIndex={sidebarOpen ? 0 : -1}
     />
     <aside ref={sidebarRef} className={`sidebar ${sidebarOpen ? "sidebar-open" : ""}`} onTouchStart={onDrawerTouchStart} onTouchMove={onDrawerTouchMove} onTouchEnd={onDrawerTouchEnd} onTouchCancel={onDrawerTouchEnd}>
-      <button className="brand" onClick={() => navigate("overview")} aria-label={t("{name} home", { name: t(identity.name) })}>
-        <img src="/images/bss-logo.svg" alt="" />
-        <span>
-          <strong>
-            {t(identity.name)}
-            <span
+      <div className="brand brand-shell">
+        <button
+          type="button"
+          className="brand-logo-btn"
+          tabIndex={-1}
+          aria-hidden="true"
+          onClick={() => navigate("overview")}
+        >
+          <img src="/images/bss-logo.svg" alt="" />
+        </button>
+        <span className="brand-text-col">
+          <span className="brand-title-row">
+            <button
+              type="button"
+              className="brand-home"
+              onClick={() => navigate("overview")}
+              aria-label={t("{name} home", { name: t(identity.name) })}
+            >
+              <strong>{t(identity.name)}</strong>
+            </button>
+            <button
+              type="button"
               className="brand-period"
-              onClick={(e) => {
-                e.stopPropagation();
-                triggerFirstFlush(e);
-              }}
+              onClick={(e) => triggerFirstFlush(e)}
               title={t("Dooars First Flush 🍃")}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.stopPropagation();
-                  e.preventDefault();
-                  triggerFirstFlush();
-                }
-              }}
+              aria-label={t("Dooars First Flush 🍃")}
             >
               .
-            </span>
-          </strong>
+            </button>
+          </span>
           <small>{t(`A unit of ${identity.organisation}`)}</small>
         </span>
-      </button>
+      </div>
       <div className="unit-selector-wrap">
         <div className="unit-selector unit-badge" title={`${t(identity.unit)} · ${t(identity.state)}`}>
           <span className="unit-symbol">
@@ -576,6 +670,7 @@ function WorkspaceInner({ initialData, initialGoogleEmail }: { initialData: Work
                 type="button"
                 onClick={async () => {
                   setPopover(null);
+                  await perform("logout", {});
                   await fetch("/api/auth/sign-out", { method: "POST" }).catch(() => {});
                   window.location.href = "/";
                 }}
@@ -614,7 +709,8 @@ function WorkspaceInner({ initialData, initialGoogleEmail }: { initialData: Work
       )}
       <header className="topbar">
         <div className="topbar-left">
-          <button className="icon-button mobile-menu" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label={t("Open main navigation")}><Menu size={21} /></button>
+          <button type="button" className="icon-button mobile-menu" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label={t("Open main navigation")}><Menu size={21} /></button>
+          <span className="breadcrumb-current mobile-only-title">{shortLabels[view] ?? labels[view]}</span>
         </div>
         <div className="topbar-right">
           {/* Language Switcher */}
@@ -747,66 +843,86 @@ function WorkspaceInner({ initialData, initialGoogleEmail }: { initialData: Work
         <div className="offline-banner">
           <WifiOff size={15} />
           <span>{tx("<strong>You’re offline in the field.</strong> Field queue active: dues, procurements, and donations are saved locally in IndexedDB and will auto-sync when network returns.")}</span>
-          {offlineCount > 0 && <span className="demo-pill" style={{ marginLeft: "auto", background: "var(--rust, #1b4332)", color: "#fff" }}>{t("⚡ {count} queued", { count: offlineCount })}</span>}
+          {offlineCount > 0 && (
+            <button
+              type="button"
+              className="offline-queue-inspect-btn"
+              style={{ marginLeft: "auto" }}
+              onClick={() => open("offlineQueue")}
+            >
+              <span>{t("⚡ {count} queued", { count: offlineCount })}</span>
+              <span>· {t("Inspect queue")}</span>
+            </button>
+          )}
         </div>
       )}
       {online && offlineCount > 0 && (
-        <div className="offline-banner" style={{ background: "var(--olive, #6b7f50)", color: "#fff", display: "flex", alignItems: "center", gap: "8px" }}>
+        <div className="offline-banner" style={{ background: "var(--olive, #6b7f50)", color: "#fff", display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
           <CloudLightning size={16} />
           <span>{tx(offlineCount === 1 ? "<strong>{count} offline field entry waiting to sync.</strong> Network connection is active." : "<strong>{count} offline field entries waiting to sync.</strong> Network connection is active.", { count: offlineCount })}</span>
-          <button
-            onClick={() => void triggerSync()}
-            disabled={syncing}
-            style={{
-              marginLeft: "auto",
-              padding: "4px 12px",
-              background: "#fff",
-              color: "var(--charcoal, #1e2418)",
-              border: "none",
-              borderRadius: "4px",
-              fontWeight: 600,
-              fontSize: "12px",
-              cursor: "pointer",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "4px",
-            }}
-          >
-            <RefreshCw size={12} className={syncing ? "spin" : ""} />
-            {syncing ? t("Syncing...") : t("Sync now")}
-          </button>
+          <div style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: "8px" }}>
+            <button
+              type="button"
+              className="offline-queue-inspect-btn"
+              onClick={() => open("offlineQueue")}
+            >
+              {t("Inspect queue")}
+            </button>
+            <button
+              type="button"
+              onClick={() => void triggerSync()}
+              disabled={syncing}
+              className="offline-queue-inspect-btn"
+            >
+              <RefreshCw size={12} className={syncing ? "spin" : ""} />
+              {syncing ? t("Syncing...") : t("Sync now")}
+            </button>
+          </div>
         </div>
       )}
       <main className="workspace-main" id="main-content">
         <div key={view} className="view-stage">
           {view === "overview" && <Overview data={shown} navigate={navigate} open={open} />}
-          {view === "members" && <MembersView data={shown} open={open} perform={perform} />}
-          {view === "dues" && <DuesView data={shown} open={open} />}
-          {view === "donations" && <DonationsView data={shown} open={open} />}
-          {view === "campaigns" && <CampaignsView data={shown} open={open} navigate={navigate} />}
+          {view === "members" && <MembersView data={shown} open={open} perform={perform} pendingOffline={pendingOffline} />}
+          {view === "dues" && <DuesView data={shown} open={open} pendingOffline={pendingOffline} />}
+          {view === "donations" && <DonationsView data={shown} open={open} pendingOffline={pendingOffline} />}
+          {view === "campaigns" && <CampaignsView data={shown} open={open} navigate={navigate} initialTab={campaignTab} />}
           {view === "events" && <EventsView data={shown} open={open} navigate={navigate} />}
-          {view === "procurement" && <ProcurementView data={shown} open={open} navigate={navigate} eventFilter={eventFilter} setEventFilter={setEventFilter} />}
+          {view === "procurement" && <ProcurementView data={shown} open={open} navigate={navigate} eventFilter={eventFilter} setEventFilter={setEventFilter} pendingOffline={pendingOffline} initialStageFilter={procurementStage} />}
           {view === "circulars" && <CircularsView data={shown} open={open} navigate={navigate} />}
           {view === "resources" && <ResourcesView open={open} data={shown} />}
           {view === "settings" && <SettingsView data={shown} perform={perform} enablePush={() => void enablePush()} pushEnabled={pushEnabled} installApp={() => void installApp()} busy={busy} open={open} />}
         </div>
       </main>
       <nav className="mobile-bottom-nav" aria-label={t("Mobile navigation")}>
-        {navItems.slice(0, 4).map((item) => (
-          <button
-            key={item.view}
-            className={`bottom-nav-item ${view === item.view ? "bottom-nav-active" : ""}`}
-            onClick={() => navigate(item.view)}
-            aria-label={item.label}
-            aria-current={view === item.view ? "page" : undefined}
-          >
-            <item.icon size={19} strokeWidth={view === item.view ? 2.2 : 1.7} />
-            <span>{shortLabels[item.view] ?? item.label}</span>
-            {item.view === "dues" && (user?.unpaidMonths || 0) > 0 && <span className="bottom-nav-dot" />}
-            {item.view === "procurement" && needed > 0 && <span className="bottom-nav-badge">{num(needed)}</span>}
-          </button>
-        ))}
+        {(() => {
+          const allNavItems = [...navItems, ...knowledgeItems];
+          const mobileBottomViews: View[] = isGuest
+            ? ["overview", "campaigns", "events", "resources"]
+            : userRole === "member"
+            ? ["overview", "dues", "campaigns", "events"]
+            : ["overview", "dues", "procurement", "campaigns"];
+          const mobileNavItems = mobileBottomViews
+            .map((v) => allNavItems.find((item) => item.view === v))
+            .filter((item): item is (typeof allNavItems)[number] => Boolean(item));
+          return mobileNavItems.map((item) => (
+            <button
+              type="button"
+              key={item.view}
+              className={`bottom-nav-item ${view === item.view ? "bottom-nav-active" : ""}`}
+              onClick={() => navigate(item.view)}
+              aria-label={item.label}
+              aria-current={view === item.view ? "page" : undefined}
+            >
+              <item.icon size={19} strokeWidth={view === item.view ? 2.2 : 1.7} />
+              <span>{shortLabels[item.view] ?? item.label}</span>
+              {item.view === "dues" && (user?.unpaidMonths || 0) > 0 && <span className="bottom-nav-dot" />}
+              {item.view === "procurement" && needed > 0 && <span className="bottom-nav-badge">{num(needed)}</span>}
+            </button>
+          ));
+        })()}
         <button
+          type="button"
           className="bottom-nav-item"
           onClick={() => setSidebarOpen(true)}
           aria-label={t("Open navigation drawer")}
@@ -816,17 +932,43 @@ function WorkspaceInner({ initialData, initialGoogleEmail }: { initialData: Work
         </button>
       </nav>
     </div>
-    <ModalExiting value={modalExiting}><WorkspaceModals modal={modal} data={shown} close={close} open={open} perform={perform} busy={busy} error={actionError} navigate={navigate} notify={notify} /></ModalExiting>
+    <ModalExiting value={modalExiting}>
+      <WorkspaceModals
+        modal={modal}
+        data={shown}
+        close={close}
+        open={open}
+        perform={perform}
+        busy={busy}
+        error={actionError}
+        navigate={navigate}
+        notify={notify}
+        pendingOffline={pendingOffline}
+        online={online}
+        syncing={syncing}
+        onSyncOffline={() => void triggerSync()}
+      />
+    </ModalExiting>
     {searchOpen && <GlobalSearch data={shown} close={() => setSearchOpen(false)} open={open} navigate={navigate} />}
     {/* Permanent live region ensuring screen readers announce toasts */}
     <div className="sr-only" aria-live="polite" aria-atomic="true">
       {toast?.message || ""}
     </div>
-    {toast && <div className={`toast ${toast.error ? "toast-error" : ""}`} role="status">{toast.error ? <InfoSymbol /> : <CircleCheck size={19} />}<span>{toast.message}</span><button onClick={() => setToast(null)} aria-label={t("Dismiss message")}><X size={15} /></button></div>}
+    {toast && <div className={`toast ${toast.error ? "toast-error" : ""}`} role="status">{toast.error ? <InfoSymbol /> : <CircleCheck size={19} />}<span>{toast.message}</span><button type="button" onClick={() => setToast(null)} aria-label={t("Dismiss message")}><X size={15} /></button></div>}
     <FirstFlushLeaves leaves={leaves} />
   </div>;
 }
-function GlobalSearch({ data, close: removeSearch, open, navigate }: { data: WorkspaceData; close: () => void; open: (type: string, record?: unknown) => void; navigate: (view: View, eventId?: string) => void }) {
+function GlobalSearch({
+  data,
+  close: removeSearch,
+  open,
+  navigate,
+}: {
+  data: WorkspaceData;
+  close: () => void;
+  open: (type: string, record?: unknown) => void;
+  navigate: (view: View, eventId?: string, subFilter?: string) => void;
+}) {
   const { t, tx, roleName } = useI18n();
   const { exiting, close } = useModalExit(removeSearch);
   const [query, setQuery] = useState("");
@@ -838,6 +980,18 @@ function GlobalSearch({ data, close: removeSearch, open, navigate }: { data: Wor
   const circulars = q ? matches(data.circulars, (c) => c.title) : [];
   const hasResults = people.length + events.length + items.length + circulars.length > 0;
   const choose = (fn: () => void) => { close(); fn(); };
-  return <ModalExiting value={exiting}><Modal title={t("Find your way around the unit.")} subtitle={t("Members, events, checklist items, and circulars.")} onClose={close} wide><div className="global-search-field"><Search size={21} /><input placeholder={t("Start with a name, an event, or an idea…")} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={t("Search workspace")} /><kbd>ESC</kbd></div><div className="global-search-results">{!q ? <div className="search-suggestions"><span className="eyebrow">{t("QUICK DIRECTIONS")}</span>{[{ view: "dues" as View, label: t("Membership dues & treasury"), icon: Wallet }, { view: "procurement" as View, label: t("Event procurement checklist"), icon: ClipboardList }, { view: "resources" as View, label: t("Science resource archive"), icon: BookOpen }].map((item) => <button key={item.view} onClick={() => choose(() => navigate(item.view))}><item.icon size={17} /><span>{item.label}</span><ArrowUpRight size={15} /></button>)}</div> : !hasResults ? <div className="search-no-results"><Search size={27} /><h3>{t("No results for “{query}”", { query })}</h3><p>{t("Try a member’s name, “science”, or a checklist item.")}</p></div> : <>{people.length > 0 && <div className="search-result-group"><span>{t("MEMBERS")}</span>{people.map((p) => <button key={p.id} onClick={() => choose(() => { if (data.profiles.find((p) => p.id === data.currentUserId)?.role !== "member") open("dues", { memberId: p.id }); else navigate("members"); })}><Avatar person={p} size="small" /><span><strong>{p.fullName}</strong><small>{roleName(p.role)} · {t(identity.unit)}</small></span><ArrowUpRight size={14} /></button>)}</div>}{events.length > 0 && <div className="search-result-group"><span>{t("EVENTS")}</span>{events.map((e) => <button key={e.id} onClick={() => choose(() => open("event", e))}><CalendarDays size={18} /><span><strong>{e.title}</strong><small>{e.location}</small></span><ArrowUpRight size={14} /></button>)}</div>}{items.length > 0 && <div className="search-result-group"><span>{t("PROCUREMENT")}</span>{items.map((p) => <button key={p.id} onClick={() => choose(() => navigate("procurement", p.eventId))}><Package size={18} /><span><strong>{p.itemName}</strong><small>{p.quantity} · {t(p.status)}</small></span><ArrowUpRight size={14} /></button>)}</div>}{circulars.length > 0 && <div className="search-result-group"><span>{t("NOTICE BOARD")}</span>{circulars.map((c) => <button key={c.id} onClick={() => choose(() => open("circular", c))}><Megaphone size={18} /><span><strong>{c.title}</strong><small>{c.category}</small></span><ArrowUpRight size={14} /></button>)}</div>}</>}</div><div className="search-keyboard-hint">{tx("{key} to open search from anywhere", { key: <b className="search-hint-key"><Command size={12} />K</b> })}<span>{t("Curiosity is a good place to start.")}</span></div></Modal></ModalExiting>;
+  const isGuest = !data.currentUserId || data.currentUserRole === "guest";
+  const currentUserRole = data.currentUserRole || data.profiles.find((p) => p.id === data.currentUserId)?.role || (isGuest ? "guest" : "member");
+  const directions: { view: View; label: string; icon: LucideIcon }[] = [
+    ...(isGuest
+      ? [{ view: "circulars" as View, label: t("Circulars & notices"), icon: Megaphone }]
+      : [{ view: "dues" as View, label: t("Membership dues & treasury"), icon: Wallet }]),
+    ...(!isGuest && currentUserRole !== "member"
+      ? [{ view: "procurement" as View, label: t("Event procurement checklist"), icon: ClipboardList }]
+      : []),
+    { view: "campaigns" as View, label: t("Campaigns"), icon: Flame },
+    { view: "resources" as View, label: t("Science resource archive"), icon: BookOpen },
+  ];
+  return <ModalExiting value={exiting}><Modal title={t("Find your way around the unit.")} subtitle={t("Members, events, checklist items, and circulars.")} onClose={close} wide><div className="global-search-field"><Search size={21} /><input placeholder={t("Start with a name, an event, or an idea…")} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={t("Search workspace")} /><kbd>ESC</kbd></div><div className="global-search-results">{!q ? <div className="search-suggestions"><span className="eyebrow">{t("QUICK DIRECTIONS")}</span>{directions.map((item) => <button type="button" key={item.view} onClick={() => choose(() => navigate(item.view))}><item.icon size={17} /><span>{item.label}</span><ArrowUpRight size={15} /></button>)}</div> : !hasResults ? <div className="search-no-results"><Search size={27} /><h3>{t("No results for “{query}”", { query })}</h3><p>{t("Try a member’s name, “science”, or a checklist item.")}</p></div> : <>{people.length > 0 && <div className="search-result-group"><span>{t("MEMBERS")}</span>{people.map((p) => <button type="button" key={p.id} onClick={() => choose(() => { if (data.profiles.find((m) => m.id === data.currentUserId)?.role !== "member") open("dues", { memberId: p.id }); else navigate("members"); })}><Avatar person={p} size="small" /><span><strong>{p.fullName}</strong><small>{roleName(p.role)} · {t(identity.unit)}</small></span><ArrowUpRight size={14} /></button>)}</div>}{events.length > 0 && <div className="search-result-group"><span>{t("EVENTS")}</span>{events.map((e) => <button type="button" key={e.id} onClick={() => choose(() => open("event", e))}><CalendarDays size={18} /><span><strong>{e.title}</strong><small>{e.location}</small></span><ArrowUpRight size={14} /></button>)}</div>}{items.length > 0 && <div className="search-result-group"><span>{t("PROCUREMENT")}</span>{items.map((p) => <button type="button" key={p.id} onClick={() => choose(() => navigate("procurement", p.eventId))}><Package size={18} /><span><strong>{p.itemName}</strong><small>{p.quantity} · {t(p.status)}</small></span><ArrowUpRight size={14} /></button>)}</div>}{circulars.length > 0 && <div className="search-result-group"><span>{t("NOTICE BOARD")}</span>{circulars.map((c) => <button type="button" key={c.id} onClick={() => choose(() => open("circular", c))}><Megaphone size={18} /><span><strong>{c.title}</strong><small>{c.category}</small></span><ArrowUpRight size={14} /></button>)}</div>}</>}</div><div className="search-keyboard-hint">{tx("{key} to open search from anywhere", { key: <b className="search-hint-key"><Command size={12} />K</b> })}<span>{t("Curiosity is a good place to start.")}</span></div></Modal></ModalExiting>;
 }
 function InfoSymbol() { return <CircleHelp size={19} />; }

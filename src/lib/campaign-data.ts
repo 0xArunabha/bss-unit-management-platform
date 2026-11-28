@@ -1,4 +1,5 @@
-import type { CampaignMilestone, UnitEvent } from "@/lib/types";
+import type { CampaignMilestone, Circular, UnitEvent } from "@/lib/types";
+import { isEnvironmentDayText, isMashkalaibari, isPrafullaRayText } from "@/lib/localize-content";
 
 export const MASHKALAIBARI_MILESTONES: CampaignMilestone[] = [
   {
@@ -231,4 +232,25 @@ export function hydrateCampaignEvent<
       ? event.milestones
       : (isCamp ? matchedData.milestones : undefined),
   };
+}
+
+/**
+ * Matches a campaign or outreach event to its corresponding official circular / field report
+ * across both English and Bengali localized titles.
+ */
+export function findCampaignCircular(
+  event: Pick<UnitEvent, "title"> | null | undefined,
+  circulars: Circular[]
+): Circular | undefined {
+  if (!event) return undefined;
+  if (isPrafullaRayText(event.title)) {
+    return circulars.find((c) => c.id === "50000000-0000-4000-8000-000000000008" || isPrafullaRayText(c.title));
+  }
+  if (isEnvironmentDayText(event.title)) {
+    return circulars.find((c) => c.id === "50000000-0000-4000-8000-000000000006" || isEnvironmentDayText(c.title));
+  }
+  if (isMashkalaibari(event.title)) {
+    return circulars.find((c) => isMashkalaibari(c.title));
+  }
+  return undefined;
 }

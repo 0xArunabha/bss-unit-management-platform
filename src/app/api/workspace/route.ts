@@ -102,6 +102,7 @@ export async function POST(request: NextRequest) {
         data: await getWorkspace(nextUser),
         message: `${demoResult.message} (Preview Mode: connect Supabase in .env.local for permanent database persistence)`,
         receiptId: demoResult.receiptId,
+        receiptNo: demoResult.receiptNo,
         claimCode: demoResult.claimCode,
       });
       if (nextUser) {
@@ -146,6 +147,7 @@ export async function POST(request: NextRequest) {
           data: await getWorkspace(user.id),
           message: cached?.message || "Action already processed (idempotent duplicate request).",
           receiptId: cached?.receiptId,
+          receiptNo: cached?.receiptNo,
         });
       }
     }
@@ -160,6 +162,7 @@ export async function POST(request: NextRequest) {
     };
     let message = "Saved successfully.";
     let receiptId: string | undefined;
+    let receiptNo: string | undefined;
     let nextUser = foundUser ? foundUser.id : "";
     switch (body.action) {
       case "logout": {
@@ -457,6 +460,7 @@ export async function POST(request: NextRequest) {
           idempotencyKey,
         }).returning();
         receiptId = donation.id;
+        receiptNo = donation.receiptNo;
         await log("donation", "A new contribution to the movement", `${donorName} made a donation. A digital receipt is ready.`, donation.id, amount);
         message = "Donation recorded. Your shareable receipt is ready.";
         break;
@@ -576,11 +580,11 @@ export async function POST(request: NextRequest) {
         key: idempotencyKey,
         action: body.action,
         userId: user.id,
-        responsePayload: JSON.stringify({ message, receiptId }),
+        responsePayload: JSON.stringify({ message, receiptId, receiptNo }),
       }).onConflictDoNothing();
     }
 
-    const response = NextResponse.json({ data: await getWorkspace(nextUser), message, receiptId });
+    const response = NextResponse.json({ data: await getWorkspace(nextUser), message, receiptId, receiptNo });
     if (nextUser) {
       const sessionToken = await createSession(nextUser);
       response.cookies.set(SESSION_COOKIE_NAME, sessionToken, {

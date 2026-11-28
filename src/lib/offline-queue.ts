@@ -314,9 +314,11 @@ export async function syncOfflineQueue(
   return { synced, failed, errors };
 }
 
-// Queue change listeners for reactive UI badges
+// Queue change listeners for reactive UI badges and optimistic offline rendering
 type QueueListener = (count: number) => void;
+type QueueItemsListener = (items: QueuedAction[]) => void;
 const subscribers = new Set<QueueListener>();
+const itemSubscribers = new Set<QueueItemsListener>();
 
 export function subscribeOfflineQueue(listener: QueueListener): () => void {
   subscribers.add(listener);
@@ -327,9 +329,18 @@ export function subscribeOfflineQueue(listener: QueueListener): () => void {
   };
 }
 
+export function subscribeOfflineQueueItems(listener: QueueItemsListener): () => void {
+  itemSubscribers.add(listener);
+  getPendingOfflineActions().then((q) => listener(q)).catch(() => listener([]));
+  return () => {
+    itemSubscribers.delete(listener);
+  };
+}
+
 function notifyQueueSubscribers() {
   getPendingOfflineActions().then((q) => {
     subscribers.forEach((fn) => fn(q.length));
+    itemSubscribers.forEach((fn) => fn(q));
   }).catch(() => {});
 }
 
