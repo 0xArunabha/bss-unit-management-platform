@@ -56,7 +56,7 @@ function MemberRosterCard({
 
   return (
     <article
-      className={`mobile-member-card member-card-upgraded print-tech-slip ${
+      className={`mobile-member-card member-card-upgraded ${
         isOverdue ? "is-overdue" : hasArrears ? "is-due" : "is-standing"
       }`}
     >

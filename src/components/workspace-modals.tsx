@@ -921,11 +921,6 @@ export function WorkspaceModals(props: Props) {
     return (
       <Modal title={t("Treasury Receipt Audit Slip")} subtitle={t("{month} {year} · Member Contribution", { month: monthShort(payment.month - 1), year: payment.year })} onClose={close}>
         <div className="payment-detail print-tech-slip">
-          <span className="print-mark print-mark-tl slip-mark" />
-          <span className="print-mark print-mark-tr slip-mark" />
-          <span className="print-mark print-mark-bl slip-mark" />
-          <span className="print-mark print-mark-br slip-mark" />
-
           <div className="payment-brand-row">
             <span className="stamp-verified">{t("AUDITED ENTRY")}</span>
             <span className="mono text-[length:max(10px,var(--fs-floor,0px))] text-muted">{t(identity.unit)}</span>
@@ -1675,11 +1670,6 @@ function ReceiptModal({
     <Modal title={t("Official Donation Digital Slip")} subtitle={t("Multi-channel receipt with official society registration & unit seal")} onClose={close}>
       <div className="receipt-slip-wrap">
         <div className="receipt-slip print-tech-slip">
-          <span className="print-mark print-mark-tl slip-mark" />
-          <span className="print-mark print-mark-tr slip-mark" />
-          <span className="print-mark print-mark-bl slip-mark" />
-          <span className="print-mark print-mark-br slip-mark" />
-
           {/* Letterhead */}
           <div className="receipt-brand">
             <img src="/images/bss-logo.svg" alt={t("BSS emblem")} />
