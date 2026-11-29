@@ -1608,4 +1608,21 @@ export const BN_SERVER: Record<string, string> = {
   "Discard": "বাদ দিন",
   "Inspect queue": "তালিকা দেখুন",
   "Unit Member": "ইউনিটের সদস্য",
+
+  // Member cards (VirtualIdCard PNG/status + Roster cards toggle)
+  "Save PNG": "PNG সংরক্ষণ",
+  "Saving PNG...": "সংরক্ষণ হচ্ছে…",
+  "SCAN TO VERIFY": "যাচাই করতে স্ক্যান করুন",
+  "Standing": "অবস্থান",
+  "DUES PENDING": "চাঁদা বকেয়া",
+  "VISITOR PREVIEW": "দর্শক প্রিভিউ",
+  "{count} MO DUE": "{count} মাস বাকি",
+  "Table": "তালিকা",
+  "Cards": "কার্ড",
+  "Table view": "তালিকা আকারে দেখুন",
+  "Cards view": "কার্ড আকারে দেখুন",
+  "Roster layout": "তালিকার বিন্যাস",
+  "ACCOUNT LINK": "অ্যাকাউন্ট সংযোগ",
+  "Linked": "যুক্ত",
+  "Code needed": "কোড প্রয়োজন",
 };
