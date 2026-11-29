@@ -1,10 +1,10 @@
 "use client";
 
 import { identity } from "@/lib/identity";
-import { ArrowDownLeft, ArrowUpRight, Check, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, ClipboardList, Clock3, CloudOff, Eye, HeartHandshake, IdCard, IndianRupee, MessageSquare, Plus, ReceiptText, Search, ShieldCheck, UserPlus, Users, Wallet } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Check, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, ClipboardList, Clock3, CloudOff, Eye, HeartHandshake, IdCard, IndianRupee, LayoutGrid, List, MessageSquare, Plus, ReceiptText, Search, ShieldCheck, UserPlus, Users, Wallet } from "lucide-react";
 import { useMemo, useState, useRef, useEffect } from "react";
-import { type WorkspaceData, type Donation, type PerformAction, type Role, months } from "@/lib/types";
-import { Badge, Button, EmptyState, ExportButton, PageHeading, SearchInput, Select, downloadCsv } from "@/components/ui";
+import { type WorkspaceData, type Donation, type PerformAction, type Profile, type Role, months } from "@/lib/types";
+import { Avatar, Badge, Button, EmptyState, ExportButton, PageHeading, SearchInput, Select, downloadCsv } from "@/components/ui";
 import { useI18n } from "@/lib/i18n";
 import { getMemberDesignations } from "@/lib/teams";
 import { buildMemberCodeMap } from "@/lib/record-codes";
@@ -30,12 +30,177 @@ function getDonorBadge(d: Donation): { label: string; tone: string } {
   return { label: "CITIZEN", tone: "sage" };
 }
 
-export function MembersView({ data, open }: Props) {
+function MemberRosterCard({
+  person: p,
+  memberCode,
+  isExecutive,
+  canCollect,
+  currentUserId,
+  hasQueuedOffline,
+  open,
+}: {
+  person: Profile;
+  memberCode: string;
+  isExecutive: boolean;
+  canCollect: boolean;
+  currentUserId: string;
+  hasQueuedOffline: boolean;
+  open: OpenModal;
+}) {
+  const { locale, t, num, money, fmtDate, roleName } = useI18n();
+  const isOverdue = p.status === "inactive" || (p.unpaidMonths || 0) >= 6;
+  const hasArrears = !isOverdue && (p.unpaidMonths || 0) > 0;
+  const canViewPrivate = isExecutive || p.id === currentUserId;
+  const designations = getMemberDesignations(p.fullName);
+  const designationLabel = locale === "bn" ? designations.primaryTitleBn : designations.primaryTitleEn;
+
+  return (
+    <article
+      className={`mobile-member-card member-card-upgraded print-tech-slip ${
+        isOverdue ? "is-overdue" : hasArrears ? "is-due" : "is-standing"
+      }`}
+    >
+      <header className="mobile-member-card-header">
+        <div className="mobile-member-identity">
+          <Avatar person={p} size="normal" />
+          <div className="mobile-member-name-block">
+            <button
+              type="button"
+              className="member-name-trigger"
+              onClick={() => open("memberDetail", { member: p, memberCode })}
+            >
+              <strong>{p.fullName}</strong>
+            </button>
+            <div className="member-card-subrow">
+              <span className="member-code-tag mono">{memberCode}</span>
+              {designations.primaryTitleEn !== "Unit Member & Field Advocate" && (
+                <span className="member-card-designation">{designationLabel}</span>
+              )}
+            </div>
+          </div>
+        </div>
+        <div className="member-card-status-stack">
+          <span className={`role-label role-${p.role}`}>{roleName(p.role)}</span>
+          {hasQueuedOffline && (
+            <span className="offline-queued-stamp">
+              <CloudOff size={10} />
+              {t("Queued offline")}
+            </span>
+          )}
+        </div>
+      </header>
+
+      <dl className="mobile-member-meta-grid">
+        <div className="mobile-member-meta-item">
+          <dt className="mobile-meta-label">{t("MONTHLY PLEDGE")}</dt>
+          <dd className="mobile-meta-value">
+            <strong>{canViewPrivate ? t("{amount}/mo", { amount: money(p.monthlyPledge) }) : "—"}</strong>
+          </dd>
+        </div>
+        <div className="mobile-member-meta-item">
+          <dt className="mobile-meta-label">{t("DUES AUDIT STATUS")}</dt>
+          <dd className="mobile-meta-value">
+            {canViewPrivate ? (
+              isOverdue ? (
+                <span className="status-stamp-pending">
+                  <CircleAlert size={11} />
+                  {t("FLAGGED INACTIVE")}
+                </span>
+              ) : (p.unpaidMonths || 0) > 0 ? (
+                <Badge tone="yellow">{num(p.unpaidMonths || 0)} {t("mo")}</Badge>
+              ) : (
+                <span className="status-stamp-ok">
+                  <Check size={11} />
+                  {t("UP TO DATE")}
+                </span>
+              )
+            ) : (
+              <span className="status-stamp-ok">
+                <Check size={11} />
+                {t("Active")}
+              </span>
+            )}
+          </dd>
+        </div>
+        <div className="mobile-member-meta-item">
+          <dt className="mobile-meta-label">{t("PHONE")}</dt>
+          <dd className="mobile-meta-value mono">
+            {p.phone ? `+91 ${p.phone}` : t("{city} Unit", { city: t(identity.city) })}
+          </dd>
+        </div>
+        <div className="mobile-member-meta-item">
+          <dt className="mobile-meta-label">{isExecutive ? t("ACCOUNT LINK") : t("ENROLLED")}</dt>
+          <dd className="mobile-meta-value muted-cell">
+            {isExecutive ? (
+              p.hasGoogleLinked ? (
+                <span className="member-link-pill linked">
+                  <ShieldCheck size={11} />
+                  {t("Linked")}
+                </span>
+              ) : (
+                <span className="member-link-pill pending">{t("Code needed")}</span>
+              )
+            ) : (
+              fmtDate(p.createdAt, { month: "short", year: "numeric" })
+            )}
+          </dd>
+        </div>
+      </dl>
+
+      <footer className="mobile-member-card-actions">
+        {canCollect && (
+          <button
+            type="button"
+            className="mobile-card-action-btn primary"
+            onClick={() => {
+              hapticTap();
+              open("dues", { memberId: p.id });
+            }}
+          >
+            <IndianRupee size={13} />
+            {t("Collect dues")}
+          </button>
+        )}
+        {(isExecutive || p.id === currentUserId) && (
+          <button
+            type="button"
+            className="mobile-card-action-btn"
+            onClick={() => {
+              hapticTap();
+              open("idCard", { member: p, memberCode });
+            }}
+            title={t("View & print official digital member ID card")}
+          >
+            <IdCard size={13} />
+            {t("ID Card")}
+          </button>
+        )}
+        <button
+          type="button"
+          className="mobile-card-action-btn"
+          onClick={() => {
+            hapticTap();
+            open("memberDetail", { member: p, memberCode });
+          }}
+        >
+          <Eye size={13} />
+          {t("Details")}
+        </button>
+      </footer>
+    </article>
+  );
+}
+
+export function MembersView({ data, open, pendingOffline = [] }: Props) {
   const { locale, t, tx, num, money, fmtDate, roleName } = useI18n();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
+  const [viewMode, setViewMode] = useState<"table" | "cards">("table");
   const [page, setPage] = useState(0);
   const memberCodes = useMemo(() => buildMemberCodeMap(data.profiles), [data.profiles]);
+  const pendingMemberOffline = pendingOffline.filter(
+    (a) => a.action === "collectDues" || a.action === "unlinkGoogle" || a.action === "addMember"
+  );
   const current = data.profiles.find((p) => p.id === data.currentUserId) || data.profiles[0] || {
     id: "",
     fullName: t("Public Visitor"),
@@ -122,6 +287,28 @@ export function MembersView({ data, open }: Props) {
             ))}
           </div>
           <div className="toolbar-right">
+            <div className="roster-view-toggle" role="group" aria-label={t("Roster layout")}>
+              <button
+                type="button"
+                className={viewMode === "table" ? "is-active" : ""}
+                aria-pressed={viewMode === "table"}
+                onClick={() => setViewMode("table")}
+                title={t("Table view")}
+              >
+                <List size={14} />
+                <span>{t("Table")}</span>
+              </button>
+              <button
+                type="button"
+                className={viewMode === "cards" ? "is-active" : ""}
+                aria-pressed={viewMode === "cards"}
+                onClick={() => setViewMode("cards")}
+                title={t("Cards view")}
+              >
+                <LayoutGrid size={14} />
+                <span>{t("Cards")}</span>
+              </button>
+            </div>
             <SearchInput value={search} onChange={(v) => { setSearch(v); setPage(0); }} placeholder={t("Search the unit…")} />
             <ExportButton
               onClick={() =>
@@ -148,235 +335,194 @@ export function MembersView({ data, open }: Props) {
           </div>
         </div>
 
-        <div className="table-scroll desktop-only-table">
-          <table className="data-table member-table">
-            <thead>
-              <tr>
-                <th scope="col">{t("CODE & MEMBER")}</th>
-                <th scope="col">{t("ROLE")}</th>
-                <th scope="col">{t("MONTHLY PLEDGE")}</th>
-                <th scope="col">{t("DUES AUDIT STATUS")}</th>
-                <th scope="col">{t("ENROLLED")}</th>
-                <th scope="col">{t("ACTION")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((p, index) => {
-                const memberCode = memberCodes.get(p.id) || `JPG-${String(page * 12 + index + 1).padStart(3, "0")}`;
-                const isOverdue = p.status === "inactive" || (p.unpaidMonths || 0) >= 6;
-                const designations = getMemberDesignations(p.fullName);
+        {pendingMemberOffline.length > 0 && (
+          <div className="offline-queued-strip mx-4 mt-3">
+            <CloudOff size={15} />
+            <span>
+              {t(
+                pendingMemberOffline.length === 1
+                  ? "{count} offline member action queued in IndexedDB."
+                  : "{count} offline member actions queued in IndexedDB.",
+                { count: num(pendingMemberOffline.length) }
+              )}
+            </span>
+          </div>
+        )}
 
-                return (
-                  <tr key={p.id}>
-                    <td>
-                      <div className="person-cell">
-                        <button
-                          type="button"
-                          className="member-code-tag cursor-pointer"
-                          style={{ cursor: "pointer", transition: "transform 0.15s ease" }}
-                          onClick={() => open("memberDetail", { member: p, memberCode })}
-                          title={t("View member profile & actions")}
-                        >
-                          {memberCode}
-                        </button>
-                        <span>
+        {viewMode === "table" ? (
+          <div className="table-scroll desktop-only-table">
+            <table className="data-table member-table">
+              <thead>
+                <tr>
+                  <th scope="col">{t("CODE & MEMBER")}</th>
+                  <th scope="col">{t("ROLE")}</th>
+                  <th scope="col">{t("MONTHLY PLEDGE")}</th>
+                  <th scope="col">{t("DUES AUDIT STATUS")}</th>
+                  <th scope="col">{t("ENROLLED")}</th>
+                  <th scope="col">{t("ACTION")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((p, index) => {
+                  const memberCode = memberCodes.get(p.id) || `JPG-${String(page * 12 + index + 1).padStart(3, "0")}`;
+                  const isOverdue = p.status === "inactive" || (p.unpaidMonths || 0) >= 6;
+                  const designations = getMemberDesignations(p.fullName);
+                  const hasQueuedOffline = pendingOffline.some(
+                    (q) => (q.action === "collectDues" || q.action === "unlinkGoogle") && String(q.payload.memberId || "") === p.id
+                  );
+
+                  return (
+                    <tr key={p.id}>
+                      <td>
+                        <div className="person-cell">
                           <button
                             type="button"
-                            className="member-name-trigger"
+                            className="member-code-tag cursor-pointer"
+                            style={{ cursor: "pointer", transition: "transform 0.15s ease" }}
                             onClick={() => open("memberDetail", { member: p, memberCode })}
+                            title={t("View member profile & actions")}
                           >
-                            <strong>{p.fullName}</strong>
+                            {memberCode}
                           </button>
-                          {designations.primaryTitleEn !== "Unit Member & Field Advocate" && (
-                            <span className="id-card-team-pill" style={{ display: "inline-block", marginTop: "3px" }}>
-                              {locale === "bn" ? designations.primaryTitleBn : designations.primaryTitleEn}
+                          <span>
+                            <button
+                              type="button"
+                              className="member-name-trigger"
+                              onClick={() => open("memberDetail", { member: p, memberCode })}
+                            >
+                              <strong>{p.fullName}</strong>
+                            </button>
+                            {designations.primaryTitleEn !== "Unit Member & Field Advocate" && (
+                              <span className="id-card-team-pill" style={{ display: "inline-block", marginTop: "3px" }}>
+                                {locale === "bn" ? designations.primaryTitleBn : designations.primaryTitleEn}
+                              </span>
+                            )}
+                            <small>
+                              {p.phone ? `+91 ${p.phone}` : t("{city} Unit", { city: t(identity.city) })}
+                            </small>
+                          </span>
+                        </div>
+                      </td>
+                      <td>
+                        <span className={`role-label role-${p.role}`}>
+                          {roleName(p.role)}
+                        </span>
+                      </td>
+                      <td>
+                        <strong className="table-money">
+                          {isExecutive || p.id === data.currentUserId ? money(p.monthlyPledge) : "—"}
+                        </strong>
+                        {(isExecutive || p.id === data.currentUserId) && <span className="muted-small"> {t("/ mo")}</span>}
+                      </td>
+                      <td>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {isExecutive || p.id === data.currentUserId ? (
+                            isOverdue ? (
+                              <span className="status-stamp-pending">
+                                <CircleAlert size={12} />
+                                {t("FLAGGED INACTIVE")} ({num(p.unpaidMonths || 0)} {t("MO UNPAID)")}
+                              </span>
+                            ) : (p.unpaidMonths || 0) > 0 ? (
+                              <Badge tone="yellow">{num(p.unpaidMonths || 0)} {t("mo pending")}</Badge>
+                            ) : (
+                              <span className="status-stamp-ok">
+                                <Check size={12} />
+                                {t("UP TO DATE")}
+                              </span>
+                            )
+                          ) : (
+                            <span className="status-stamp-ok">
+                              <Check size={12} />
+                              {t("Active")}
                             </span>
                           )}
-                          <small>
-                            {p.phone ? `+91 ${p.phone}` : t("{city} Unit", { city: t(identity.city) })}
-                          </small>
-                        </span>
-                      </div>
-                    </td>
-                    <td>
-                      <span className={`role-label role-${p.role}`}>
-                        {roleName(p.role)}
-                      </span>
-                    </td>
-                    <td>
-                      <strong className="table-money">
-                        {isExecutive || p.id === data.currentUserId ? money(p.monthlyPledge) : "—"}
-                      </strong>
-                      {(isExecutive || p.id === data.currentUserId) && <span className="muted-small"> {t("/ mo")}</span>}
-                    </td>
-                    <td>
-                      {isExecutive || p.id === data.currentUserId ? (
-                        isOverdue ? (
-                          <span className="status-stamp-pending">
-                            <CircleAlert size={12} />
-                            {t("FLAGGED INACTIVE")} ({num(p.unpaidMonths || 0)} {t("MO UNPAID)")}
-                          </span>
-                        ) : (p.unpaidMonths || 0) > 0 ? (
-                          <Badge tone="yellow">{num(p.unpaidMonths || 0)} {t("mo pending")}</Badge>
-                        ) : (
-                          <span className="status-stamp-ok">
-                            <Check size={12} />
-                            {t("UP TO DATE")}
-                          </span>
-                        )
-                      ) : (
-                        <span className="status-stamp-ok">
-                          <Check size={12} />
-                          {t("Active")}
-                        </span>
-                      )}
-                    </td>
-                    <td className="muted-cell">
-                      {fmtDate(p.createdAt, { month: "short", year: "numeric" })}
-                    </td>
-                    <td>
-                      <div className="table-actions-cluster">
-                        {canCollect && (
-                          <button type="button" className="table-action" onClick={() => open("dues", { memberId: p.id })}>
-                            {t("Collect dues")}
-                            <ArrowUpRight size={14} />
-                          </button>
-                        )}
-                        {(isExecutive || p.id === data.currentUserId) && (
+                          {hasQueuedOffline && (
+                            <span className="offline-queued-stamp">
+                              <CloudOff size={10} />
+                              {t("Queued offline")}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="muted-cell">
+                        {fmtDate(p.createdAt, { month: "short", year: "numeric" })}
+                      </td>
+                      <td>
+                        <div className="table-actions-cluster">
+                          {canCollect && (
+                            <button type="button" className="table-action" onClick={() => open("dues", { memberId: p.id })}>
+                              {t("Collect dues")}
+                              <ArrowUpRight size={14} />
+                            </button>
+                          )}
+                          {(isExecutive || p.id === data.currentUserId) && (
+                            <button
+                              type="button"
+                              className="table-action"
+                              onClick={() => open("idCard", { member: p, memberCode })}
+                              title={t("View & print official digital member ID card")}
+                            >
+                              <IdCard size={14} />
+                              {t("ID Card")}
+                            </button>
+                          )}
                           <button
                             type="button"
-                            className="table-action"
-                            onClick={() => open("idCard", { member: p, memberCode })}
-                            title={t("View & print official digital member ID card")}
+                            className="table-action table-action-muted"
+                            onClick={() => open("memberDetail", { member: p, memberCode })}
+                            title={t("Inspect profile, WhatsApp & credentials")}
                           >
-                            <IdCard size={14} />
-                            {t("ID Card")}
+                            <Eye size={14} />
+                            {t("Details")}
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          className="table-action table-action-muted"
-                          onClick={() => open("memberDetail", { member: p, memberCode })}
-                          title={t("Inspect profile, WhatsApp & credentials")}
-                        >
-                          <Eye size={14} />
-                          {t("Details")}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="desktop-member-cards-grid">
+            {shown.map((p, index) => {
+              const memberCode = memberCodes.get(p.id) || `JPG-${String(page * 12 + index + 1).padStart(3, "0")}`;
+              const hasQueuedOffline = pendingOffline.some(
+                (q) => (q.action === "collectDues" || q.action === "unlinkGoogle") && String(q.payload.memberId || "") === p.id
+              );
+              return (
+                <MemberRosterCard
+                  key={p.id}
+                  person={p}
+                  memberCode={memberCode}
+                  isExecutive={isExecutive}
+                  canCollect={canCollect}
+                  currentUserId={data.currentUserId}
+                  hasQueuedOffline={hasQueuedOffline}
+                  open={open}
+                />
+              );
+            })}
+          </div>
+        )}
 
         <div className="mobile-member-cards">
           {shown.map((p, index) => {
             const memberCode = memberCodes.get(p.id) || `JPG-${String(page * 12 + index + 1).padStart(3, "0")}`;
-            const isOverdue = p.status === "inactive" || (p.unpaidMonths || 0) >= 6;
-            const designations = getMemberDesignations(p.fullName);
-
+            const hasQueuedOffline = pendingOffline.some(
+              (q) => (q.action === "collectDues" || q.action === "unlinkGoogle") && String(q.payload.memberId || "") === p.id
+            );
             return (
-              <article className="mobile-member-card" key={p.id}>
-                <div className="mobile-member-card-header">
-                  <div className="mobile-member-identity">
-                    <button
-                      type="button"
-                      className="member-code-tag cursor-pointer"
-                      onClick={() => open("memberDetail", { member: p, memberCode })}
-                      title={t("View member profile & actions")}
-                    >
-                      {memberCode}
-                    </button>
-                    <div className="mobile-member-name-block">
-                      <strong>{p.fullName}</strong>
-                      {designations.primaryTitleEn !== "Unit Member & Field Advocate" && (
-                        <span className="id-card-team-pill">
-                          {locale === "bn" ? designations.primaryTitleBn : designations.primaryTitleEn}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <span className={`role-label role-${p.role}`}>
-                    {roleName(p.role)}
-                  </span>
-                </div>
-
-                <div className="mobile-member-meta-grid">
-                  <div className="mobile-member-meta-item">
-                    <span className="mobile-meta-label">{t("MONTHLY PLEDGE")}</span>
-                    <strong className="mobile-meta-value">
-                      {isExecutive || p.id === data.currentUserId ? t("{amount}/mo", { amount: money(p.monthlyPledge) }) : "—"}
-                    </strong>
-                  </div>
-                  <div className="mobile-member-meta-item">
-                    <span className="mobile-meta-label">{t("DUES AUDIT STATUS")}</span>
-                    <div className="mobile-meta-value">
-                      {isExecutive || p.id === data.currentUserId ? (
-                        isOverdue ? (
-                          <span className="status-stamp-pending">
-                            <CircleAlert size={11} />
-                            {t("FLAGGED INACTIVE")}
-                          </span>
-                        ) : (p.unpaidMonths || 0) > 0 ? (
-                          <Badge tone="yellow">{num(p.unpaidMonths || 0)} {t("mo")}</Badge>
-                        ) : (
-                          <span className="status-stamp-ok">
-                            <Check size={11} />
-                            {t("UP TO DATE")}
-                          </span>
-                        )
-                      ) : (
-                        <span className="status-stamp-ok">
-                          <Check size={11} />
-                          {t("Active")}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="mobile-member-meta-item">
-                    <span className="mobile-meta-label">{t("PHONE")}</span>
-                    <span className="mobile-meta-value mono text-xs">
-                      {p.phone ? `+91 ${p.phone}` : t("{city} Unit", { city: t(identity.city) })}
-                    </span>
-                  </div>
-                  <div className="mobile-member-meta-item">
-                    <span className="mobile-meta-label">{t("ENROLLED")}</span>
-                    <span className="mobile-meta-value text-xs muted-cell">
-                      {fmtDate(p.createdAt, { month: "short", year: "numeric" })}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="mobile-member-card-actions">
-                  {canCollect && (
-                    <button type="button" className="mobile-card-action-btn primary" onClick={() => { hapticTap(); open("dues", { memberId: p.id }); }}>
-                      <IndianRupee size={13} />
-                      {t("Collect dues")}
-                    </button>
-                  )}
-                  {(isExecutive || p.id === data.currentUserId) && (
-                    <button
-                      type="button"
-                      className="mobile-card-action-btn"
-                      onClick={() => { hapticTap(); open("idCard", { member: p, memberCode }); }}
-                      title={t("View & print official digital member ID card")}
-                    >
-                      <IdCard size={13} />
-                      {t("ID Card")}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="mobile-card-action-btn"
-                    onClick={() => { hapticTap(); open("memberDetail", { member: p, memberCode }); }}
-                  >
-                    <Eye size={13} />
-                    {t("Details")}
-                  </button>
-                </div>
-              </article>
+              <MemberRosterCard
+                key={p.id}
+                person={p}
+                memberCode={memberCode}
+                isExecutive={isExecutive}
+                canCollect={canCollect}
+                currentUserId={data.currentUserId}
+                hasQueuedOffline={hasQueuedOffline}
+                open={open}
+              />
             );
           })}
         </div>

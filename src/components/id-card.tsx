@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { identity } from "@/lib/identity";
 import { type Profile } from "@/lib/types";
@@ -8,23 +8,52 @@ import { getMemberDesignations } from "@/lib/teams";
 import { Avatar } from "@/components/ui";
 import { UnitOfficialSeal } from "@/components/unit-seal";
 import { shareViaWhatsApp, copyBroadcastText } from "@/lib/whatsapp";
+import { downloadIdCardPng } from "@/lib/id-card-export";
 import { useI18n } from "@/lib/i18n";
 import {
+  CalendarDays,
   Check,
+  CircleAlert,
   Copy,
+  Download,
+  MapPin,
   MessageCircle,
+  Phone,
   Printer,
   RefreshCw,
   ShieldCheck,
-  MapPin,
-  Phone,
-  CalendarDays,
+  User,
 } from "lucide-react";
 
 interface IdCardProps {
   member: Profile;
   memberCode?: string;
   onClose?: () => void;
+}
+
+function buildMemberQrPayload(member: Profile, memberCode: string, designation: string) {
+  const isGuest = member.role === "guest";
+  const isOverdue = !isGuest && (member.status === "inactive" || (member.unpaidMonths || 0) >= 6);
+  const payload = [
+    "BSS MEMBER CREDENTIAL",
+    `${member.fullName}`,
+    `ID: ${memberCode}`,
+    `Role: ${member.role.toUpperCase()}`,
+    `${designation}`,
+    `Reg: ${identity.registrationNo}`,
+    `Unit: ${identity.city}`,
+    "Validity: Active (Session 2026-27)",
+    isOverdue ? "Standing: Dues Pending" : isGuest ? "Standing: Visitor Preview" : "Standing: Verified",
+    `${identity.unitContact}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+  return payload;
+}
+
+function deterministicBarcodeWidths(code: string): number[] {
+  const seed = [...code].reduce((acc, ch, i) => acc + ch.charCodeAt(0) * (i + 3), 17);
+  return Array.from({ length: 22 }, (_, i) => ((seed + i * 7 + (i % 3) * 5) % 4) + 1);
 }
 
 /* Tiny SVG guilloche pattern for security background */
@@ -60,30 +89,14 @@ function GuillochePattern() {
 
 /* Large branded QR with Bengali mark overlaid in center */
 function BrandedQR({
-  member,
+  payload,
   memberCode,
-  designation,
 }: {
-  member: Profile;
+  payload: string;
   memberCode: string;
-  designation: string;
 }) {
   const { t } = useI18n();
   const [svgMarkup, setSvgMarkup] = useState<string>("");
-
-  const payload = [
-    `BSS MEMBER CREDENTIAL`,
-    `${member.fullName}`,
-    `ID: ${memberCode}`,
-    `Role: ${member.role.toUpperCase()}`,
-    `${designation}`,
-    `Reg: ${identity.registrationNo}`,
-    `Unit: ${identity.city}`,
-    `Validity: Active (Session 2026-27)`,
-    `${identity.unitContact}`,
-  ]
-    .filter(Boolean)
-    .join("\n");
 
   useEffect(() => {
     let active = true;
@@ -92,7 +105,7 @@ function BrandedQR({
       {
         type: "svg",
         margin: 0,
-        errorCorrectionLevel: "H", // High — allows 30% logo overlay
+        errorCorrectionLevel: "H", // High — allows center mark overlay
         color: {
           dark: "#11170d",
           light: "#ffffff00",
@@ -119,26 +132,43 @@ function BrandedQR({
           <div className="branded-qr-loading" />
         )}
         {/* Bengali mark overlay — sits in the center "quiet zone" */}
-        <div className="branded-qr-center-mark">
+        <div className="branded-qr-center-mark" aria-hidden="true">
           <span>{identity.bengali}</span>
         </div>
       </div>
       <div className="branded-qr-caption">
-        <span className="branded-qr-scan-label mono">{t("SCAN WITH PHONE CAMERA TO VERIFY CREDENTIAL")}</span>
+        <span className="branded-qr-scan-label mono">{t("SCAN TO VERIFY")}</span>
         <span className="branded-qr-id mono">{identity.receiptPrefix}-{memberCode}</span>
       </div>
     </div>
   );
 }
 
-export function VirtualIdCard({ member, memberCode = "JPG-001", onClose }: IdCardProps) {
+export function VirtualIdCard({ member, memberCode = "JPG-001" }: IdCardProps) {
   const [flipped, setFlipped] = useState(false);
   const [copied, setCopied] = useState(false);
-  const { locale, t, money, fmtDate, roleName } = useI18n();
+  const [savingPng, setSavingPng] = useState(false);
+  const { locale, t, num, money, fmtDate, roleName } = useI18n();
+
   const designations = getMemberDesignations(member.fullName);
   const joinDate = new Date(member.createdAt);
   const validThrough = t("March 2027");
   const designationText = locale === "bn" ? designations.primaryTitleBn : designations.primaryTitleEn;
+  const isGuest = member.role === "guest";
+  const unpaid = member.unpaidMonths || 0;
+  const isOverdue = !isGuest && (member.status === "inactive" || unpaid >= 6);
+  const hasArrears = !isGuest && !isOverdue && unpaid > 0;
+
+  const standing = isGuest
+    ? { label: t("VISITOR PREVIEW"), tone: "neutral" as const, Icon: User }
+    : isOverdue
+    ? { label: t("DUES PENDING"), tone: "orange" as const, Icon: CircleAlert }
+    : hasArrears
+    ? { label: t("{count} MO DUE", { count: num(unpaid) }), tone: "yellow" as const, Icon: CircleAlert }
+    : { label: t("VERIFIED"), tone: "green" as const, Icon: ShieldCheck };
+
+  const qrPayload = buildMemberQrPayload(member, memberCode, designationText);
+  const barcodeBars = deterministicBarcodeWidths(memberCode);
 
   const getShareText = () =>
     t("🪪 *LIGHT OF SCIENCE — OFFICIAL MEMBER CREDENTIAL*\nBreakthrough Science Society · Jalpaiguri Unit\n\n👤 *Member:* {name}\n🆔 *ID Code:* {code}\n🎖️ *Role:* {role}\n⭐ *Designation:* {designation}\n🏛️ *Reg No:* {registration}\n✊ *Motto:* {motto}\n📍 *Unit:* {city}, {state}", {
@@ -164,6 +194,37 @@ export function VirtualIdCard({ member, memberCode = "JPG-001", onClose }: IdCar
     }
   };
 
+  const handleSavePng = async () => {
+    if (savingPng) return;
+    setSavingPng(true);
+    try {
+      await downloadIdCardPng({
+        memberName: member.fullName,
+        memberCode,
+        roleLabel: locale === "bn" ? roleName(member.role) : member.role,
+        designationText,
+        teams: designations.teams.map((team) => t(team)),
+        statusText: standing.label,
+        isOverdue,
+        joinedText: t("Joined {date}", { date: fmtDate(joinDate, { month: "short", year: "numeric" }) }),
+        validThroughText: validThrough,
+        unitTitle: `${t(identity.name)} · ${t(identity.city)}`,
+        orgTitle: t(identity.organisation),
+        regNo: identity.registrationNo.split(" ")[0],
+        cityState: `${t(identity.city)}, ${t(identity.state)}`,
+        headquarters: t(identity.headquarters),
+        bengaliMark: identity.bengali,
+        bengaliMotto: identity.bengaliMotto,
+        signatoryName: t("Pritam Sarkar"),
+        signatoryTitle: t("Secretary · Signatory"),
+        qrPayload,
+        filePrefix: identity.filePrefix,
+      });
+    } finally {
+      setSavingPng(false);
+    }
+  };
+
   const handlePrint = () => {
     window.print();
   };
@@ -174,35 +235,45 @@ export function VirtualIdCard({ member, memberCode = "JPG-001", onClose }: IdCar
         <div className={`id-card-container ${flipped ? "id-card-is-flipped" : ""}`}>
 
           {/* ===================== FRONT SIDE ===================== */}
-          <div className="id-card-face id-card-front print-tech-slip">
+          <article
+            className="id-card-face id-card-front print-tech-slip"
+            aria-hidden={flipped}
+            inert={flipped || undefined}
+          >
             <GuillochePattern />
-            <div className="id-card-lanyard-slot" />
+            <span className="print-mark print-mark-tl" />
+            <span className="print-mark print-mark-tr" />
+            <span className="print-mark print-mark-bl" />
+            <span className="print-mark print-mark-br" />
+            <span className="id-card-watermark" aria-hidden="true">{identity.bengali}</span>
+
             <div className="id-card-accent-stripe" />
+            <div className="id-card-lanyard-slot" />
 
             {/* Header */}
-            <div className="id-card-header">
+            <header className="id-card-header">
               <div className="id-card-brand">
                 <img src="/images/bss-logo.svg" alt={t("BSS Logo")} className="id-card-logo" />
                 <div>
-                  <h3 className="id-card-society-title">{t(identity.organisation)}</h3>
-                  <h2 className="id-card-unit-title">{t(identity.name)} · {t(identity.city)}</h2>
+                  <p className="id-card-society-title">{t(identity.organisation)}</p>
+                  <h3 className="id-card-unit-title">{t(identity.name)} · {t(identity.city)}</h3>
                 </div>
               </div>
               <div className="id-card-header-right">
                 <span className="id-card-credential-label">{t("MEMBER CREDENTIAL")}</span>
                 <span className="id-card-reg-pill mono">{t("REG {number}", { number: identity.registrationNo.split(" ")[0] })}</span>
               </div>
-            </div>
+            </header>
 
-            {/* Card Body — 2 columns: avatar + info (QR moved to back) */}
+            {/* Card Body */}
             <div className="id-card-body">
               <div className="id-card-photo-column">
                 <div className="id-card-avatar-ring">
                   <Avatar person={member} size="large" />
                 </div>
-                <div className="id-card-badge-token">
-                  <ShieldCheck size={10} strokeWidth={2.5} />
-                  <span>{t("VERIFIED")}</span>
+                <div className={`id-card-badge-token tone-${standing.tone}`}>
+                  <standing.Icon size={11} strokeWidth={2.4} />
+                  <span>{standing.label}</span>
                 </div>
               </div>
 
@@ -214,7 +285,7 @@ export function VirtualIdCard({ member, memberCode = "JPG-001", onClose }: IdCar
                   </span>
                 </div>
 
-                <h1 className="id-card-name">{member.fullName}</h1>
+                <h4 className="id-card-name">{member.fullName}</h4>
                 <p className="id-card-designation">{designationText}</p>
 
                 {designations.teams.length > 0 && (
@@ -224,79 +295,93 @@ export function VirtualIdCard({ member, memberCode = "JPG-001", onClose }: IdCar
                         {t(team)}
                       </span>
                     ))}
+                    {designations.teams.length > 3 && (
+                      <span className="id-card-team-pill">
+                        +{num(designations.teams.length - 3)}
+                      </span>
+                    )}
                   </div>
                 )}
 
                 <div className="id-card-meta-grid">
                   {member.phone && (
-                    <span><Phone size={9} strokeWidth={2} /> +91 {member.phone}</span>
+                    <span><Phone size={10} strokeWidth={2} /> +91 {member.phone}</span>
                   )}
-                  <span><CalendarDays size={9} strokeWidth={2} /> {t("Joined {date}", { date: fmtDate(joinDate, { month: "short", year: "numeric" }) })}</span>
-                  <span><MapPin size={9} strokeWidth={2} /> {t(identity.city)}, {t(identity.state)}</span>
+                  <span><CalendarDays size={10} strokeWidth={2} /> {t("Joined {date}", { date: fmtDate(joinDate, { month: "short", year: "numeric" }) })}</span>
+                  <span><MapPin size={10} strokeWidth={2} /> {t(identity.city)}, {t(identity.state)}</span>
                 </div>
               </div>
             </div>
 
             {/* Footer */}
-            <div className="id-card-footer">
+            <footer className="id-card-footer">
               <div className="id-card-footer-left">
-                <div className="id-card-barcode-sim">
-                  {[1,3,2,4,1,2,3,1,4,2,3,1,2,4,1,3,2,1,2,3].map((w, i) => (
+                <div className="id-card-barcode-sim" aria-hidden="true">
+                  {barcodeBars.map((w, i) => (
                     <span key={i} className={`barcode-line w-${w}`} />
                   ))}
                 </div>
                 <span className="mono id-card-session">{t("SESSION 2026–27 · VALID THROUGH {date}", { date: validThrough.toUpperCase() })}</span>
               </div>
-              <span className="id-card-flip-prompt" onClick={() => setFlipped(!flipped)}>
-                <RefreshCw size={10} />
-                {t("Flip to scan QR")}
-              </span>
-            </div>
-          </div>
+              <button
+                type="button"
+                className="id-card-flip-prompt"
+                onClick={() => setFlipped(true)}
+              >
+                <RefreshCw size={11} />
+                <span>{t("Flip to scan QR")}</span>
+              </button>
+            </footer>
+          </article>
 
           {/* ===================== BACK SIDE ===================== */}
-          <div className="id-card-face id-card-back print-tech-slip">
+          <article
+            className="id-card-face id-card-back print-tech-slip"
+            aria-hidden={!flipped}
+            inert={!flipped || undefined}
+          >
             <GuillochePattern />
-            <div className="id-card-lanyard-slot" />
+            <span className="print-mark print-mark-tl" />
+            <span className="print-mark print-mark-tr" />
+            <span className="print-mark print-mark-bl" />
+            <span className="print-mark print-mark-br" />
             <div className="id-card-accent-stripe id-card-accent-stripe-back" />
+            <div className="id-card-lanyard-slot" />
 
-            {/* Back: 2-column layout — QR hero left, details + seal right */}
+            {/* Back: QR left + details & seal right */}
             <div className="id-card-back-body">
-              {/* Left: Big branded QR */}
-              <BrandedQR
-                member={member}
-                memberCode={memberCode}
-                designation={designationText}
-              />
+              <BrandedQR payload={qrPayload} memberCode={memberCode} />
 
-              {/* Right: Details + Seal + Signature */}
               <div className="id-card-back-right">
-                {/* Motto */}
                 <div className="id-card-back-motto">
                   <p className="id-card-back-motto-bn">&ldquo;{identity.bengaliMotto}&rdquo;</p>
                   {locale !== "bn" && <p className="id-card-back-motto-en">&ldquo;{t(identity.motto)}&rdquo;</p>}
                 </div>
 
-                {/* Compact detail rows */}
-                <div className="id-card-back-details">
+                <dl className="id-card-back-details">
                   <div className="id-card-back-row">
-                    <span>{t("HQ")}</span>
-                    <strong>{t(identity.headquarters)}</strong>
+                    <dt>{t("HQ")}</dt>
+                    <dd>{t(identity.headquarters)}</dd>
+                  </div>
+                  {!isGuest && (
+                    <div className="id-card-back-row">
+                      <dt>{t("Pledge")}</dt>
+                      <dd>{t("{amount}/mo", { amount: money(member.monthlyPledge) })}</dd>
+                    </div>
+                  )}
+                  <div className="id-card-back-row">
+                    <dt>{t("Standing")}</dt>
+                    <dd>{standing.label}</dd>
                   </div>
                   <div className="id-card-back-row">
-                    <span>{t("Pledge")}</span>
-                    <strong>{t("{amount}/mo", { amount: money(member.monthlyPledge) })}</strong>
+                    <dt>{t("Valid")}</dt>
+                    <dd>{t("Through {validThrough}", { validThrough })}</dd>
                   </div>
-                  <div className="id-card-back-row">
-                    <span>{t("Valid")}</span>
-                    <strong>{t("Through {validThrough}", { validThrough })}</strong>
-                  </div>
-                </div>
+                </dl>
 
-                {/* Seal + Signature compact */}
                 <div className="id-card-back-seal-row">
                   <div className="id-card-seal-graphic">
-                    <UnitOfficialSeal size={42} />
+                    <UnitOfficialSeal size={40} />
                   </div>
                   <div className="id-card-signatory">
                     <div className="id-card-sign-line" />
@@ -307,34 +392,53 @@ export function VirtualIdCard({ member, memberCode = "JPG-001", onClose }: IdCar
               </div>
             </div>
 
-            {/* Notice footer */}
-            <div className="id-card-back-notice">
-              {t("This card certifies membership of {name}, {organisation} (WB Reg. {registrationNo}). If found, return to unit office or email {unitContact}.", { name: t(identity.name), organisation: t(identity.organisation), registrationNo: identity.registrationNo, unitContact: identity.unitContact })}
-            </div>
-          </div>
+            <footer className="id-card-back-notice">
+              <span>
+                {t("This card certifies membership of {name}, {organisation} (WB Reg. {registrationNo}). If found, return to unit office or email {unitContact}.", { name: t(identity.name), organisation: t(identity.organisation), registrationNo: identity.registrationNo, unitContact: identity.unitContact })}
+              </span>
+              <button
+                type="button"
+                className="id-card-flip-prompt"
+                onClick={() => setFlipped(false)}
+              >
+                <RefreshCw size={11} />
+                <span>{t("Show Front")}</span>
+              </button>
+            </footer>
+          </article>
         </div>
       </div>
 
       {/* Action Toolbar */}
       <div className="id-card-actions">
-        <button className="id-action-btn" onClick={() => setFlipped(!flipped)}>
+        <button type="button" className="id-action-btn" onClick={() => setFlipped(!flipped)}>
           <RefreshCw size={14} />
-          {flipped ? t("Show Front") : t("Flip Card")}
+          <span>{flipped ? t("Show Front") : t("Flip Card")}</span>
         </button>
 
-        <button className="id-action-btn id-action-whatsapp" onClick={handleShare}>
+        <button
+          type="button"
+          className="id-action-btn"
+          onClick={() => void handleSavePng()}
+          disabled={savingPng}
+        >
+          <Download size={14} />
+          <span>{savingPng ? t("Saving PNG...") : t("Save PNG")}</span>
+        </button>
+
+        <button type="button" className="id-action-btn id-action-whatsapp" onClick={handleShare}>
           <MessageCircle size={14} />
-          {t("Share")}
+          <span>{t("Share")}</span>
         </button>
 
-        <button className="id-action-btn" onClick={handleCopy}>
+        <button type="button" className="id-action-btn" onClick={() => void handleCopy()}>
           {copied ? <Check size={14} /> : <Copy size={14} />}
-          {copied ? t("Copied!") : t("Copy")}
+          <span>{copied ? t("Copied!") : t("Copy")}</span>
         </button>
 
-        <button className="id-action-btn id-action-print" onClick={handlePrint}>
+        <button type="button" className="id-action-btn id-action-print" onClick={handlePrint}>
           <Printer size={14} />
-          {t("Print")}
+          <span>{t("Print")}</span>
         </button>
       </div>
     </div>
