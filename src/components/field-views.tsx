@@ -1219,9 +1219,6 @@ export function CircularsView({ data, open }: Props) {
 
           return (
             <article className={`circular-card print-tech-slip ${notice.pinned ? "circular-pinned" : ""}`} key={notice.id}>
-              <span className="print-mark print-mark-tl slip-mark" />
-              <span className="print-mark print-mark-tr slip-mark" />
-
               <div className="circular-top">
                 <span className="circular-ref-code mono">{circularNum}</span>
                 <span className="circular-category">
@@ -1300,11 +1297,6 @@ export function ResourcesView({ open, data }: { open: OpenModal; data?: Workspac
 
       {/* Editorial Hero Feature: Anti-Superstition Lab Spotlight & Constitutional Mandate */}
       <section className="resources-editorial-hero panel print-tech-slip">
-        <span className="print-mark print-mark-tl" />
-        <span className="print-mark print-mark-tr" />
-        <span className="print-mark print-mark-bl" />
-        <span className="print-mark print-mark-br" />
-
         <div className="hero-poster-col">
           <div className="lab-spotlight-frame">
             <div className="lab-spotlight-image-wrap">

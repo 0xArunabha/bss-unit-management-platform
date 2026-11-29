@@ -186,8 +186,6 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
         const urgentEventTitles = urgentEvents.map((e) => e?.title).join(" · ");
         return (
           <div className="urgent-dispatch-banner print-tech-slip mb-5">
-            <span className="print-mark print-mark-tl slip-mark" />
-            <span className="print-mark print-mark-tr slip-mark" />
             <div className="urgent-dispatch-left">
               <span className="stamp-needed text-[length:max(7.5px,var(--fs-floor,0px))] font-bold">
                 <ShieldAlert size={12} className="inline mr-1" />
