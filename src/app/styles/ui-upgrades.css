@@ -1487,7 +1487,76 @@ html[lang="bn"] .member-link-pill {
   }
 }
 
-@media (max-width: 360px) {
+@media (max-width: 390px) {
+  .topbar {
+    padding: 0 8px !important;
+    gap: 4px !important;
+  }
+
+  .topbar .mobile-menu {
+    width: 32px;
+    height: 32px;
+  }
+
+  .mobile-only-title {
+    font-size: 12px;
+  }
+
+  .topbar-right {
+    gap: 3px !important;
+  }
+
+  .topbar .global-search-button {
+    width: 22px !important;
+  }
+
+  .topbar .global-search-button > svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .topbar .lang-pill {
+    padding: 4px 6px;
+    font-size: 10.5px;
+  }
+
+  .topbar-avatar .button {
+    padding: 0 7px !important;
+    font-size: 10.5px !important;
+    gap: 3px;
+  }
+
+  .topbar-avatar .button > svg {
+    display: none;
+  }
+
+  .mobile-bottom-nav .bottom-nav-item span {
+    font-size: 9.5px !important;
+    letter-spacing: -0.02em;
+  }
+
+  .view-enter .stats-grid {
+    gap: 8px !important;
+  }
+
+  .view-enter .stats-grid .stat-top {
+    padding: 10px 10px 0 !important;
+    min-height: 38px;
+    font-size: 10.5px !important;
+  }
+
+  .view-enter .stats-grid .stat-value {
+    padding: 6px 10px 11px !important;
+    font-size: clamp(1.12rem, 0.98rem + 0.9vw, 1.38rem) !important;
+  }
+
+  .view-enter .stats-grid .stat-bottom {
+    padding: 8px 10px 10px !important;
+    font-size: 10.5px !important;
+  }
+}
+
+@media (max-width: 310px) {
   .view-enter .stats-grid {
     grid-template-columns: 1fr !important;
   }
