@@ -1625,9 +1625,4 @@ export const BN_SERVER: Record<string, string> = {
   "ACCOUNT LINK": "অ্যাকাউন্ট সংযোগ",
   "Linked": "যুক্ত",
   "Code needed": "কোড প্রয়োজন",
-  "Credential card sides": "পরিচয়পত্রের দুই দিক",
-  "Member Front": "সামনের অংশ",
-  "QR & Verification Back": "কিউআর ও যাচাইকরণ",
-  "OFFICIAL VERIFICATION & SEAL": "অফিশিয়াল যাচাইকরণ ও সীলমোহর",
-  "VALIDITY": "মেয়াদ",
 };
