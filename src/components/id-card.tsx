@@ -34,7 +34,7 @@ interface IdCardProps {
 function buildMemberQrPayload(member: Profile, memberCode: string, designation: string) {
   const isGuest = member.role === "guest";
   const isOverdue = !isGuest && (member.status === "inactive" || (member.unpaidMonths || 0) >= 6);
-  return [
+  const payload = [
     "BSS MEMBER CREDENTIAL",
     member.fullName,
     `ID: ${memberCode}`,
@@ -45,7 +45,8 @@ function buildMemberQrPayload(member: Profile, memberCode: string, designation: 
     "Validity: Active (Session 2026-27)",
     isOverdue ? "Standing: Dues Pending" : isGuest ? "Standing: Visitor Preview" : "Standing: Verified",
     identity.unitContact,
-  ]
+  ];
+  return payload
     .filter(Boolean)
     .join("\n");
 }

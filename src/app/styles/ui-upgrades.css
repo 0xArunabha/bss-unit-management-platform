@@ -165,20 +165,22 @@
 .public-hub-panel {
   border-left: 3px solid var(--rust, #1b4332);
   background: linear-gradient(135deg, #f8faf8 0%, #f4f1e8 100%);
+  overflow: hidden;
 }
 
 .public-actions-cluster {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
+  padding: 0 20px 20px;
 }
 
 .cluster-item {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
-  padding: 12px 14px;
+  gap: 6px;
+  padding: 14px 16px;
   background: #ffffff;
   border: 1px solid var(--rule-soft, #dfd8ca);
   border-radius: 6px;
@@ -1050,5 +1052,443 @@ html[lang="bn"] .member-link-pill {
 @container (max-width: 300px) {
   .member-card-upgraded .mobile-member-meta-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ============================================================================
+ * Home Overview Responsive Polish & Mobile Ergonomics
+ * Fixes KPI stat descender collisions, wrapped footnote dots, crushed mobile
+ * activity filter tabs, Coming Up fallback card, Archive strip, and Advocacy Hub.
+ * ============================================================================ */
+
+/* KPI Stat Cards (Desktop & Tablet baseline) */
+.view-enter .stats-grid .stat-card {
+  min-height: 150px;
+  border-radius: 6px;
+}
+
+.view-enter .stats-grid .stat-top {
+  padding: 15px 16px 0;
+  min-height: 36px;
+  align-items: flex-start;
+}
+
+.view-enter .stats-grid .stat-value {
+  padding: 10px 16px 14px;
+  font-size: clamp(1.38rem, 1.08rem + 1.25vw, 2rem);
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+
+.view-enter .stats-grid .stat-bottom {
+  margin-top: auto;
+  min-height: 58px;
+  padding: 10px 16px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.view-enter .stat-footnote {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 6px;
+  white-space: normal;
+  line-height: 1.4;
+  width: 100%;
+  text-align: left;
+}
+
+.view-enter .stat-footnote .tiny-dot {
+  margin-top: 0.45em;
+  flex-shrink: 0;
+}
+
+.view-enter .stat-footnote-text {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: break-word;
+}
+
+.view-enter .dues-stat-bottom {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Activity Stream Mini Filter Tabs: single non-shrinking scrollable row */
+.activity-panel .section-title {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.activity-tabs-mini {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: inline proximity;
+  padding: 2px 0;
+}
+
+.activity-tabs-mini::-webkit-scrollbar {
+  display: none;
+}
+
+.activity-tabs-mini .mini-tab-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  overflow-wrap: normal !important;
+  word-break: normal !important;
+  min-height: 32px;
+  padding: 5px 11px;
+  font-size: 11px;
+  border-radius: 4px;
+  scroll-snap-align: start;
+}
+
+.activity-tabs-mini .mini-tab-btn.active {
+  position: relative;
+  border-color: var(--rust, #1b4332);
+  color: var(--rust-deep, #112a20);
+  background: var(--rust-tint, #eef7f2);
+}
+
+/* Coming Up fallback movement card */
+.upcoming-movement-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  margin: 4px 0 18px;
+  background: var(--paper-warm, #f7f4ed);
+  border: 1px solid var(--rule-soft, #d5cbba);
+  border-left: 3px solid var(--rust, #1b4332);
+  border-radius: 5px;
+}
+
+.upcoming-movement-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.upcoming-movement-kicker {
+  margin-bottom: 0;
+  font-size: 10px;
+}
+
+.upcoming-movement-title {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink);
+}
+
+.upcoming-movement-meta {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--ink-mute);
+}
+
+@media (max-width: 1000px) {
+  .topbar .mobile-menu {
+    margin-left: 0 !important;
+  }
+
+  .topbar .lang-pill:focus-visible {
+    outline-offset: 1px;
+  }
+}
+
+@media (max-width: 768px) {
+  html {
+    scroll-padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .workspace-main {
+    padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  /* Compact executive attention strip */
+  .executive-attention-strip {
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .attention-strip-card {
+    padding: 10px 12px;
+    min-height: 50px;
+  }
+
+  /* Mobile KPI cards */
+  .view-enter .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+    margin: 14px 0 18px !important;
+  }
+
+  .view-enter .stats-grid .stat-card {
+    min-height: 132px !important;
+    border-radius: 6px !important;
+  }
+
+  .view-enter .stats-grid .stat-top {
+    padding: 11px 12px 0 !important;
+    min-height: 41px;
+    gap: 6px !important;
+    font-size: 11px !important;
+    line-height: 1.28 !important;
+    align-items: flex-start !important;
+  }
+
+  .view-enter .stats-grid .stat-value {
+    padding: 6px 12px 12px !important;
+    font-size: clamp(1.2rem, 1.05rem + 0.95vw, 1.48rem) !important;
+    line-height: 1.2 !important;
+    letter-spacing: -0.02em !important;
+  }
+
+  .view-enter .stats-grid .stat-bottom {
+    min-height: 54px !important;
+    padding: 9px 12px 11px !important;
+    font-size: 11px !important;
+    line-height: 1.38 !important;
+  }
+
+  .view-enter .stats-grid .dues-stat-bottom {
+    font-size: 10.5px !important;
+    gap: 6px;
+  }
+
+  .view-enter .stats-grid .progress-track {
+    margin-top: 0 !important;
+    height: 3.5px !important;
+  }
+
+  /* Mobile Activity Filter Tabs */
+  .activity-panel .section-title {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 16px 16px 14px;
+  }
+
+  .activity-panel .activity-tabs-mini {
+    width: 100%;
+    border-top: 1px dashed var(--rule-soft, #d5cbba);
+    padding-top: 10px;
+  }
+
+  .activity-panel .mini-tab-btn {
+    min-height: 36px;
+    padding: 6px 12px;
+    font-size: 11.5px;
+    letter-spacing: 0.04em;
+  }
+
+  .activity-panel .mini-tab-btn::after {
+    inset: -4px 0 !important;
+  }
+
+  .dashboard-footnote {
+    flex-wrap: wrap;
+    justify-content: center;
+    text-align: center;
+    gap: 6px 10px;
+    margin-top: 20px;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Inline compact heading actions instead of full-width stacked bar over period button */
+  .view-enter > .page-heading {
+    margin-bottom: 16px;
+    gap: 12px;
+  }
+
+  .view-enter > .page-heading .page-actions {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 8px !important;
+    width: 100% !important;
+  }
+
+  .view-enter > .page-heading .page-actions .period-container {
+    flex: 0 0 auto;
+  }
+
+  .view-enter > .page-heading .page-actions .button {
+    width: auto !important;
+    flex: 1 1 auto !important;
+    min-height: 40px;
+  }
+
+  .view-enter > .page-heading .page-actions .period-button {
+    flex: 0 0 auto !important;
+    width: auto !important;
+  }
+
+  /* Show complete two-sentence hero intro cleanly on phones */
+  .view-enter .campaign-banner {
+    border-radius: 6px !important;
+    min-height: 0 !important;
+  }
+
+  .view-enter .campaign-banner .campaign-content {
+    padding: 18px 16px !important;
+  }
+
+  .view-enter .campaign-banner .campaign-content h2 {
+    font-size: clamp(1.3rem, 1.08rem + 1.15vw, 1.58rem) !important;
+    line-height: 1.2 !important;
+    margin-top: 8px !important;
+    text-wrap: balance;
+  }
+
+  .view-enter .campaign-banner .campaign-content p {
+    display: block !important;
+    -webkit-line-clamp: unset !important;
+    overflow: visible !important;
+    max-width: 100% !important;
+    font-size: 12px !important;
+    line-height: 1.55 !important;
+    margin-top: 8px !important;
+    text-wrap: pretty;
+  }
+
+  .view-enter .campaign-banner .campaign-link {
+    margin-top: 12px !important;
+    min-height: 40px !important;
+    padding: 8px 14px !important;
+    font-size: 12px !important;
+  }
+
+  /* Concluded archive strip compact alignment */
+  .overview-archive-strip {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 12px 14px;
+    margin-bottom: 18px;
+    border-radius: 6px;
+  }
+
+  .overview-archive-strip .overview-archive-lead {
+    align-items: flex-start;
+    line-height: 1.45;
+  }
+
+  .overview-archive-strip .overview-archive-lead svg {
+    margin-top: 2px;
+  }
+
+  .overview-archive-strip .arrow-link {
+    min-height: 32px;
+    padding: 2px 0;
+    margin-left: 23px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--rust, #1b4332);
+  }
+
+  /* Public Science Advocacy Hub inner padding & touch CTAs */
+  .public-actions-cluster {
+    padding: 0 14px 16px;
+    gap: 10px;
+  }
+
+  .cluster-item {
+    padding: 14px;
+    gap: 6px;
+  }
+
+  .cluster-item .button {
+    width: 100%;
+    min-height: 40px;
+  }
+
+  /* Coming up movement fallback & heading */
+  .events-panel .section-title {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    padding: 16px 16px 14px;
+  }
+
+  .upcoming-movement-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 13px 14px;
+    margin-bottom: 16px;
+  }
+
+  .upcoming-movement-cta {
+    width: 100%;
+    min-height: 40px;
+  }
+}
+
+@media (max-width: 520px) {
+  .topbar {
+    padding: 0 10px !important;
+    gap: 6px !important;
+  }
+
+  .topbar-left {
+    min-width: 0;
+    flex: 1 1 0%;
+    gap: 4px !important;
+  }
+
+  .topbar .mobile-menu {
+    width: 36px;
+    height: 36px;
+  }
+
+  .topbar-right {
+    flex: 0 0 auto;
+    gap: 5px !important;
+  }
+
+  .topbar .topbar-divider {
+    display: none;
+  }
+
+  .mobile-only-title {
+    max-width: 100%;
+    min-width: 0;
+    flex: 0 1 auto;
+    font-size: 12.5px;
+  }
+
+  .topbar .lang-pill {
+    padding: 5px 7px;
+    font-size: 11px;
+  }
+
+  .topbar-avatar .button {
+    padding: 0 9px !important;
+    font-size: 11px !important;
+    min-height: 32px;
+    gap: 4px;
+  }
+}
+
+@media (max-width: 360px) {
+  .view-enter .stats-grid {
+    grid-template-columns: 1fr !important;
   }
 }

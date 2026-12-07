@@ -358,7 +358,9 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
           >
             <span className="stat-footnote">
               <span className="tiny-dot orange" />
-              {ongoingCampaign ? t("{percent}% reached · Mashkalaibari", { percent: ongoingCampaign.progressPercent || 20 }) : t("Scheduled outreach across Jalpaiguri")}
+              <span className="stat-footnote-text">
+                {ongoingCampaign ? t("{percent}% reached · Mashkalaibari", { percent: ongoingCampaign.progressPercent || 20 }) : t("Scheduled outreach across Jalpaiguri")}
+              </span>
             </span>
           </Stat>
           <Stat
@@ -370,7 +372,7 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
           >
             <span className="stat-footnote">
               <span className="tiny-dot blue" />
-              {t("Anti-superstition lab guides")}
+              <span className="stat-footnote-text">{t("Anti-superstition lab guides")}</span>
             </span>
           </Stat>
           <Stat
@@ -382,7 +384,7 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
           >
             <span className="stat-footnote">
               <span className="tiny-dot sage" />
-              {t("Grassroots science movement")}
+              <span className="stat-footnote-text">{t("Grassroots science movement")}</span>
             </span>
           </Stat>
           <Stat
@@ -394,21 +396,26 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
           >
             <span className="stat-footnote">
               <span className="tiny-dot purple" />
-              {t("100% delivered civic impact")}
+              <span className="stat-footnote-text">{t("100% delivered civic impact")}</span>
             </span>
           </Stat>
         </div>
       ) : isExecutive ? (
         <div className="stats-grid">
           <Stat icon={Wallet} tone="orange" title={t("Unit balance")} value={money(balance)} onClick={() => navigate("dues")}>
-            <span className="stat-footnote"><span className="tiny-dot orange" />{t("Net treasury available")}</span>
+            <span className="stat-footnote">
+              <span className="tiny-dot orange" />
+              <span className="stat-footnote-text">{t("Net treasury available")}</span>
+            </span>
           </Stat>
           <Stat icon={Users} tone="blue" title={t("Unit members")} value={num(data.profiles.length)} onClick={() => navigate("members")}>
             <span className="stat-footnote">
               <span className="tiny-dot blue" />
-              <strong>{t("{count} active", { count: active })}</strong>
-              <span className="text-dot">·</span>
-              {t("{count} flagged dues pending", { count: data.profiles.length - active })}
+              <span className="stat-footnote-text">
+                <strong>{t("{count} active", { count: active })}</strong>
+                <span className="text-dot">·</span>
+                {t("{count} flagged dues pending", { count: data.profiles.length - active })}
+              </span>
             </span>
           </Stat>
           <Stat icon={ArrowDownLeft} tone="sage" title={t("Membership dues")} value={money(duesTotal)} onClick={() => navigate("dues")}>
@@ -420,7 +427,9 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
           <Stat icon={HeartHandshake} tone="lavender" title={t("Donations received")} value={money(donationsTotal)} onClick={() => navigate("donations")}>
             <span className="stat-footnote">
               <span className="tiny-dot purple" />
-              {t("{count} contributions · {period}", { count: data.donations.filter((d) => inPeriod(d.createdAt)).length, period: t(period.toLowerCase()) })}
+              <span className="stat-footnote-text">
+                {t("{count} contributions · {period}", { count: data.donations.filter((d) => inPeriod(d.createdAt)).length, period: t(period.toLowerCase()) })}
+              </span>
             </span>
           </Stat>
         </div>
@@ -435,7 +444,9 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
           >
             <span className="stat-footnote">
               <span className="tiny-dot orange" />
-              {ongoingCampaign ? t("{percent}% reached · Mashkalaibari", { percent: ongoingCampaign.progressPercent || 20 }) : t("Unit programmes & conventions")}
+              <span className="stat-footnote-text">
+                {ongoingCampaign ? t("{percent}% reached · Mashkalaibari", { percent: ongoingCampaign.progressPercent || 20 }) : t("Unit programmes & conventions")}
+              </span>
             </span>
           </Stat>
           <Stat
@@ -447,7 +458,7 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
           >
             <span className="stat-footnote">
               <span className="tiny-dot blue" />
-              {t("Active advocates in Jalpaiguri")}
+              <span className="stat-footnote-text">{t("Active advocates in Jalpaiguri")}</span>
             </span>
           </Stat>
           <Stat
@@ -470,7 +481,7 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
           >
             <span className="stat-footnote">
               <span className="tiny-dot purple" />
-              {t("Miracle-busting & advocacy manuals")}
+              <span className="stat-footnote-text">{t("Miracle-busting & advocacy manuals")}</span>
             </span>
           </Stat>
         </div>
@@ -635,13 +646,13 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
             {upcoming.length ? (
               upcoming.map((event) => <EventRow key={event.id} event={event} open={() => open("event", event)} data={data} />)
             ) : ongoingCampaign ? (
-              <div className="p-3.5 bg-paper border border-rule-soft rounded flex items-center justify-between gap-3">
-                <div>
-                  <span className="eyebrow text-rust text-[10px] block">{t("ACTIVE CIVIC MOVEMENT")}</span>
-                  <strong className="text-ink text-xs block mt-0.5">{ongoingCampaign.title.replace(/^Campaign:\s*/i, "")}</strong>
-                  <span className="text-ink-mute text-[11px] block mt-0.5">{t("Phase 2 In Progress · {percent}% Target Reached", { percent: ongoingCampaign.progressPercent || 20 })}</span>
+              <div className="upcoming-movement-card">
+                <div className="upcoming-movement-body">
+                  <span className="eyebrow upcoming-movement-kicker">{t("ACTIVE CIVIC MOVEMENT")}</span>
+                  <strong className="upcoming-movement-title">{ongoingCampaign.title.replace(/^Campaign:\s*/i, "")}</strong>
+                  <span className="upcoming-movement-meta">{t("Phase 2 In Progress · {percent}% Target Reached", { percent: ongoingCampaign.progressPercent || 20 })}</span>
                 </div>
-                <Button variant="secondary" onClick={() => open("event", ongoingCampaign)}>{t("View Plan")}</Button>
+                <Button variant="secondary" className="upcoming-movement-cta" onClick={() => open("event", ongoingCampaign)}>{t("View Plan")}</Button>
               </div>
             ) : (
               <p className="inline-empty">{t("No upcoming events scheduled.")}</p>
