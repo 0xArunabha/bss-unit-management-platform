@@ -950,6 +950,68 @@ export function WorkspaceModals(props: Props) {
     );
   }
 
+  const actor = data.profiles.find((p) => p.id === data.currentUserId);
+  const canCollect = Boolean(actor && ["admin", "organizer", "volunteer"].includes(actor.role));
+
+  if (modal.type === "unitSupport" || (modal.type === "donation" && !canCollect)) {
+    const unitUpiId = process.env.NEXT_PUBLIC_UNIT_UPI_ID?.trim();
+    return (
+      <Modal
+        title={t("Support Light of Science")}
+        subtitle={t("{organisation} · {unit}", { organisation: t(identity.organisation), unit: t(identity.unit) })}
+        onClose={close}
+      >
+        <div className="receipt-details">
+          <div><span>{t("Society Registration")}</span><strong className="mono">{identity.registrationNo}</strong></div>
+          <div><span>{t("Unit Email")}</span><strong className="mono">{identity.unitContact}</strong></div>
+          <div><span>{t("Headquarters")}</span><strong>{t(identity.headquarters)}</strong></div>
+          {unitUpiId && <div><span>{t("Official UPI ID")}</span><strong className="mono">{unitUpiId}</strong></div>}
+        </div>
+        <div className="soft-info" style={{ marginTop: "14px" }}>
+          <ShieldCheck size={17} />
+          <span>
+            {unitUpiId
+              ? t("Contribute via UPI or contact an authorized Jalpaiguri Unit collector or treasurer. Signed-in unit collectors issue verified digital receipts once payment is confirmed.")
+              : t("Request official UPI or bank transfer details via the unit email above, or pay in person through an authorized Jalpaiguri Unit collector. Collectors issue your verified digital receipt once payment is confirmed.")}
+          </span>
+        </div>
+        <div className="modal-actions">
+          {unitUpiId && (
+            <Button
+              variant="secondary"
+              icon={Copy}
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(unitUpiId);
+                  notify(t("UPI ID copied."));
+                } catch {
+                  notify(t("Copy the UPI ID shown above."));
+                }
+              }}
+            >
+              {t("Copy UPI ID")}
+            </Button>
+          )}
+          <Button
+            variant="secondary"
+            icon={Copy}
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(identity.unitContact);
+                notify(t("Unit email copied."));
+              } catch {
+                notify(t("Copy the email address shown above."));
+              }
+            }}
+          >
+            {t("Copy unit email")}
+          </Button>
+          <Button onClick={close}>{t("Close")}</Button>
+        </div>
+      </Modal>
+    );
+  }
+
   if (modal.type === "donation") {
     return (
       <Modal title={t("Record Public / Patron Donation")} subtitle={t("Enter contribution details and issue an official verifiable receipt slip.")} onClose={close}>

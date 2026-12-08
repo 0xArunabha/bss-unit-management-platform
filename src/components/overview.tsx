@@ -630,9 +630,9 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
               </div>
 
               <div className="cluster-item">
-                <strong>{t("Public Donation & Receipt Verification")}</strong>
-                <p>{t("Support student science exhibitions. Every contribution generates an official verified digital receipt.")}</p>
-                <Button className="mt-2.5" onClick={() => open("donation")}>{t("Make a Contribution")}</Button>
+                <strong>{t("Support Grassroots Science")}</strong>
+                <p>{t("Support student science exhibitions and outreach programmes. Official digital receipts are issued through authorized unit collectors.")}</p>
+                <Button className="mt-2.5" onClick={() => open("unitSupport")}>{t("View Payment & Contact Details")}</Button>
               </div>
             </div>
           </section>

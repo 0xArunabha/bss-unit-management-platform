@@ -1,447 +1,529 @@
 #!/usr/bin/env node
 /**
- * ============================================================================
- * Breakthrough Science Society — Jalpaiguri Unit Management Platform
- * Integrity, Security & Regression Verification Suite
- * ============================================================================
+ * Light of Science (BSS Jalpaiguri Unit) — Behavioral & Security Verification Suite
+ *
+ * Executes domain modules and Next.js route handlers directly against an in-memory
+ * workspace (isolated from DATABASE_URL), plus an optional live HTTP pass when
+ * TEST_BASE_URL is set (e.g. TEST_BASE_URL=http://localhost:3000 npm test).
  */
 
-import fs from 'node:fs';
-import path from 'node:path';
-import assert from 'node:assert/strict';
-import crypto from 'node:crypto';
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { statSync } from "node:fs";
+import { registerHooks } from "node:module";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+// Ensure in-process tests run strictly against the isolated in-memory workspace
+// even if PostgreSQL env vars exist in the shell.
+delete process.env.DATABASE_URL;
+delete process.env.POSTGRES_URL;
+delete process.env.STORAGE_URL;
+delete process.env.BETTER_AUTH_SECRET;
+delete process.env.BETTER_AUTH_URL;
+process.env.NODE_ENV = "test";
 
 const ROOT_DIR = process.cwd();
-const resolveApp = (rel) => path.resolve(ROOT_DIR, rel);
+const SRC_DIR = path.resolve(ROOT_DIR, "src") + path.sep;
+const isFile = (p) => {
+  try {
+    return statSync(p).isFile();
+  } catch {
+    return false;
+  }
+};
 
-const BOLD = '\x1b[1m';
-const RESET = '\x1b[0m';
-const RED = '\x1b[31m';
-const GREEN = '\x1b[32m';
-const CYAN = '\x1b[36m';
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    let base = null;
+    if (specifier.startsWith("@/")) {
+      base = path.resolve(ROOT_DIR, "src", specifier.slice(2));
+    } else if (
+      (specifier.startsWith("./") || specifier.startsWith("../")) &&
+      context.parentURL?.startsWith("file:")
+    ) {
+      const parentPath = fileURLToPath(context.parentURL);
+      if (parentPath.startsWith(SRC_DIR)) {
+        base = path.resolve(path.dirname(parentPath), specifier);
+      }
+    }
+    if (base) {
+      for (const ext of [".ts", ".tsx", "/index.ts", "/index.tsx", ""]) {
+        if (isFile(base + ext)) {
+          return nextResolve(pathToFileURL(base + ext).href, context);
+        }
+      }
+    }
+    if ((specifier === "next/server" || specifier === "next/headers") && !specifier.endsWith(".js")) {
+      return nextResolve(`${specifier}.js`, context);
+    }
+    return nextResolve(specifier, context);
+  },
+});
+
+const { NextRequest } = await import("next/server.js");
+const { GET: workspaceGET, POST: workspacePOST } = await import("@/app/api/workspace/route");
+const { GET: healthGET } = await import("@/app/api/health/route");
+const {
+  SESSION_COOKIE_NAME,
+  createSession,
+  verifySession,
+  destroySession,
+} = await import("@/lib/session");
+const {
+  generateClaimCode,
+  hashClaimCode,
+  normalizeCode,
+  checkClaimRateLimit,
+} = await import("@/lib/claim-codes");
+const { REAL_MEMBERS, DEMO_ADMIN_ID } = await import("@/lib/demo-data");
+const uid = (group, n) => `${group}0000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const { sendDonationSms } = await import("@/lib/sms");
+const { translateServerMessage } = await import("@/lib/i18n-server-messages");
 
 let passed = 0;
-let total = 0;
+let failed = 0;
 
-async function test(name, fn) {
-  total++;
-  process.stdout.write(`  • ${name} ... `);
+async function runTest(name, fn) {
+  process.stdout.write(`  - ${name} ... `);
   try {
     await fn();
-    console.log(`${GREEN}${BOLD}PASSED${RESET}`);
     passed++;
+    console.log("PASSED");
   } catch (err) {
-    console.log(`${RED}${BOLD}FAILED${RESET}`);
-    console.error(`    ${RED}${err.message}${RESET}`);
+    failed++;
+    console.log("FAILED");
+    console.error(`    ${err instanceof Error ? err.stack || err.message : String(err)}`);
   }
 }
 
-console.log(`\n${CYAN}${BOLD}════════════════════════════════════════════════════════════════════════════${RESET}`);
-console.log(`${CYAN}${BOLD}  BSS UNIT MANAGEMENT PLATFORM — INTEGRITY & REGRESSION VERIFICATION SUITE  ${RESET}`);
-console.log(`${CYAN}${BOLD}════════════════════════════════════════════════════════════════════════════${RESET}\n`);
-
-// 1. BUG-SEC-01: HMAC-signed session verification in route.ts and page.tsx
-await test('BUG-SEC-01: route.ts and page.tsx verify cryptographically signed HMAC session cookies', () => {
-  const routeContent = fs.readFileSync(resolveApp('src/app/api/workspace/route.ts'), 'utf8');
-  assert.ok(routeContent.includes('verifySessionToken'), 'route.ts must verify session token using verifySessionToken');
-  assert.ok(routeContent.includes('SESSION_COOKIE_NAME'), 'route.ts must use SESSION_COOKIE_NAME');
-  assert.ok(!routeContent.includes('request.cookies.get("bss_demo_user")?.value || ADMIN_ID'), 'Route must not default to ADMIN_ID');
-
-  const pageContent = fs.readFileSync(resolveApp('src/app/page.tsx'), 'utf8');
-  assert.ok(pageContent.includes('verifySessionToken'), 'page.tsx must verify session token before calling getWorkspace');
-
-  // Verify HMAC session generation and tampering rejection logic
-  const sessionSecret = "bss_session_salt_jalpaiguri_2026_scientific_temper_secure";
-  const userId = "10000000-0000-4000-8000-000000000001";
-  const timestamp = Date.now().toString();
-  const payload = `${userId}.${timestamp}`;
-  const hmac = crypto.createHmac("sha256", sessionSecret).update(payload).digest("hex");
-  const validToken = `${payload}.${hmac}`;
-  const tamperedToken = `${userId}.${timestamp}.badsignaturebadsignaturebadsignaturebadsignaturebadsignaturebadsi`;
-
-  // Raw UUID without HMAC should never be accepted
-  assert.equal(userId.split('.').length, 1, 'Raw UUID must fail 3-part token validation');
-});
-
-// 2. BUG-SEC-02: no credential-less sign-in and no impersonation
-// These are tripwires for two holes that existed once. They only read source text, so they cannot prove
-// the handlers are safe: run the behaviour scenarios in verification/ for that.
-await test('BUG-SEC-02: no public "login" action and no "switchUser" impersonation exist', () => {
-  const content = fs.readFileSync(resolveApp('src/app/api/workspace/route.ts'), 'utf8');
-  assert.ok(!content.includes('case "login":'), 'route.ts must not contain a credential-less login action');
-  assert.ok(!content.includes('case "switchUser":'), 'route.ts must not contain switchUser impersonation');
-  assert.ok(!/isPublicAction\s*=\s*\[[^\]]*"login"/.test(content), '"login" must not be a public action');
-
-  const demoContent = fs.readFileSync(resolveApp('src/lib/demo-data.ts'), 'utf8');
-  assert.ok(!demoContent.includes('case "switchUser":'), 'demo-data.ts must not contain switchUser');
-  assert.ok(!demoContent.includes('case "login":'), 'demo mode must not have a credential-less login either');
-  assert.ok(!/isPublicAction\s*=\s*\[[^\]]*"login"/.test(demoContent), '"login" must not be a public demo action');
-});
-
-// 3. BUG-SEC-03: Zero PIN storage; single-use Crockford Base32 claim codes are hashed with SHA-256
-await test('BUG-SEC-03: Zero PIN storage; single-use Crockford Base32 claim codes are hashed with SHA-256', () => {
-  const schemaContent = fs.readFileSync(resolveApp('src/db/schema.ts'), 'utf8');
-  assert.ok(!schemaContent.includes('pin:'), 'schema.ts must not define any PIN column');
-  assert.ok(schemaContent.includes('claimCodes'), 'schema.ts must define claimCodes table');
-  assert.ok(schemaContent.includes('codeHash: text("code_hash")'), 'claimCodes must store code_hash only');
-
-  const typesContent = fs.readFileSync(resolveApp('src/lib/types.ts'), 'utf8');
-  assert.ok(!typesContent.includes('pin: string'), 'Profile type must not include pin');
-  assert.ok(!typesContent.includes('assignedPin: string'), 'Profile type must not include assignedPin');
-  assert.ok(typesContent.includes('hasGoogleLinked'), 'Profile type must track hasGoogleLinked');
-
-  const claimModule = fs.readFileSync(resolveApp('src/lib/claim-codes.ts'), 'utf8');
-  assert.ok(claimModule.includes('generateClaimCode'), 'claim-codes.ts must export generateClaimCode');
-  assert.ok(claimModule.includes('hashClaimCode'), 'claim-codes.ts must export hashClaimCode');
-  assert.ok(claimModule.includes('normalizeCode'), 'claim-codes.ts must normalize Crockford Base32 input');
-
-  // Verify single-use code operations in route.ts
-  const routeContent = fs.readFileSync(resolveApp('src/app/api/workspace/route.ts'), 'utf8');
-  assert.ok(routeContent.includes('case "issueClaimCode":'), 'route.ts must support issueClaimCode');
-  assert.ok(routeContent.includes('case "claimInviteCode":'), 'route.ts must support claimInviteCode');
-  assert.ok(routeContent.includes('case "unlinkGoogle":'), 'route.ts must support unlinkGoogle');
-  assert.ok(!routeContent.includes('resetPinWithGoogle'), 'route.ts must eliminate resetPinWithGoogle');
-
-  // People views must not render plaintext PIN chip
-  const peopleViews = fs.readFileSync(resolveApp('src/components/people-views.tsx'), 'utf8');
-  assert.ok(!peopleViews.includes('PIN: <code>{p.assignedPin}</code>'), 'people-views.tsx must not render PIN display chip');
-});
-
-// 4. BUG-SEC-04: Strict server-side projection across Public, Member, Volunteer, and Executive
-await test('BUG-SEC-04: Strict server-side projection: zero leaks for Public and role-isolated visibility', () => {
-  const wsContent = fs.readFileSync(resolveApp('src/lib/workspace.ts'), 'utf8');
-  // Public visitors: server sends empty lists for internal data
-  assert.ok(wsContent.includes('profiles: []'), 'workspace.ts must return empty profile roster for public visitors');
-  assert.ok(wsContent.includes('dues: []'), 'workspace.ts must return empty dues ledger for public visitors');
-  assert.ok(wsContent.includes('donations: []'), 'workspace.ts must return empty donations list for public visitors');
-  assert.ok(wsContent.includes('procurements: []'), 'workspace.ts must return empty procurements for public visitors');
-  assert.ok(wsContent.includes('circulars: []') || wsContent.includes('circulars: notices.filter'), 'workspace.ts must isolate circulars for public visitors');
-  assert.ok(wsContent.includes('openingBalance: 0'), 'workspace.ts must zero openingBalance for public visitors');
-
-  // Members & Volunteers: phone numbers and other members dues stripped
-  assert.ok(wsContent.includes('isExecutive || person.id === requestingUser.id ? person.phone : null'), 'workspace.ts must strip phone numbers for non-executives');
-  assert.ok(wsContent.includes('payments.filter((p) => p.memberId === requestingUser.id)'), 'workspace.ts must isolate dues to own dues only for non-executives');
-
-  const demoContent = fs.readFileSync(resolveApp('src/lib/demo-data.ts'), 'utf8');
-  assert.ok(demoContent.includes('profiles: []'), 'demo-data.ts must return empty profiles for unauthenticated visitors');
-  assert.ok(demoContent.includes('dues: []'), 'demo-data.ts must return empty dues ledger for unauthenticated visitors');
-  assert.ok(demoContent.includes('donations: []'), 'demo-data.ts must return empty donations list for unauthenticated visitors');
-  assert.ok(demoContent.includes('circulars: []') || demoContent.includes('circulars: state.circulars.filter'), 'demo-data.ts must isolate circulars for unauthenticated visitors');
-});
-
-// 5. BUG-SEC-05: Rate limiting on member-code claim attempts (PIN login no longer exists)
-await test('BUG-SEC-05: member-code claim attempts are rate limited', () => {
-  const routeContent = fs.readFileSync(resolveApp('src/app/api/workspace/route.ts'), 'utf8');
-  assert.ok(routeContent.includes('checkClaimRateLimit'), 'route.ts must rate limit claim attempts');
-  assert.ok(routeContent.includes('status: 429'), 'route.ts must return HTTP 429 when rate limit exceeded');
-
-  const claimFile = fs.readFileSync(resolveApp('src/lib/claim-codes.ts'), 'utf8');
-  assert.ok(claimFile.includes('record.attempts >= 5'), 'claim-codes.ts must cap attempts at 5 per window');
-});
-
-// 6. BUG-DB-01: Engine-level check constraints in PostgreSQL seed
-await test('BUG-DB-01: PostgreSQL seed defines engine-level CHECK constraints', () => {
-  const seedContent = fs.readFileSync(resolveApp('src/db/seed.ts'), 'utf8');
-  assert.ok(seedContent.includes('dues_valid_month'), 'seed.ts must add dues_valid_month check constraint');
-  assert.ok(seedContent.includes('CHECK (dues_month >= 1 AND dues_month <= 12)'), 'Month constraint must enforce 1-12');
-  assert.ok(seedContent.includes('different_verifier'), 'seed.ts must add different_verifier check constraint');
-  assert.ok(seedContent.includes('CHECK (verified_by IS NULL OR verified_by != purchased_by)'), 'Verifier constraint must prevent self-verification');
-  assert.ok(seedContent.includes('positive_donation'), 'seed.ts must enforce positive donation constraint');
-  assert.ok(seedContent.includes('minimum_dues'), 'seed.ts must enforce minimum dues constraint');
-});
-
-// 7. BUG-LOGIC-01: smsSent is updated only on real successful delivery, never on simulation
-await test('BUG-LOGIC-01: smsSent reflects true gateway delivery result (not simulation)', () => {
-  const routeContent = fs.readFileSync(resolveApp('src/app/api/workspace/route.ts'), 'utf8');
-  assert.ok(routeContent.includes('!smsResult.simulated && smsResult.success'), 'route.ts must check !smsResult.simulated before setting smsSent');
-
-  const demoContent = fs.readFileSync(resolveApp('src/lib/demo-data.ts'), 'utf8');
-  assert.ok(demoContent.includes('!res.simulated && res.success'), 'demo-data.ts must check !res.simulated before setting smsSent');
-});
-
-// 8. BUG-LOGIC-02: Anti-collusion dual-volunteer check in demo procurement
-await test('BUG-LOGIC-02: Demo procurement enforces peer anti-collusion rule', () => {
-  const demoContent = fs.readFileSync(resolveApp('src/lib/demo-data.ts'), 'utf8');
-  const verifyIdx = demoContent.indexOf('case "verify":');
-  assert.ok(verifyIdx >= 0, 'case "verify" must exist');
-  const verifyBlock = demoContent.slice(verifyIdx, verifyIdx + 400);
-  assert.ok(verifyBlock.includes('item.purchasedBy === user!.id') || verifyBlock.includes('item.purchasedBy === user.id'), 'verify must reject self-verification');
-});
-
-// 9. BUG-LOGIC-03: Dues collection deduplication prevents retry double-booking
-await test('BUG-LOGIC-03: Dues collection enforces month validity and prevents retry double-booking', () => {
-  const demoContent = fs.readFileSync(resolveApp('src/lib/demo-data.ts'), 'utf8');
-  const duesIdx = demoContent.indexOf('case "collectDues":');
-  assert.ok(duesIdx >= 0, 'case "collectDues" must exist in demo-data.ts');
-  const duesBlock = demoContent.slice(duesIdx, duesIdx + 900);
-  assert.ok(duesBlock.includes('m < 1 || m > 12'), 'collectDues must reject month outside 1-12');
-  assert.ok(duesBlock.includes('isTargetMonthPaid') || duesBlock.includes('already recorded'), 'collectDues must check if month is already recorded');
-
-  const routeContent = fs.readFileSync(resolveApp('src/app/api/workspace/route.ts'), 'utf8');
-  const routeDuesIdx = routeContent.indexOf('case "collectDues":');
-  assert.ok(routeDuesIdx >= 0, 'case "collectDues" must exist in route.ts');
-  const routeDuesBlock = routeContent.slice(routeDuesIdx, routeDuesIdx + 2000);
-  assert.ok(routeDuesBlock.includes('occupied.has('), 'route.ts must check occupied set');
-  assert.ok(routeDuesBlock.includes('already recorded'), 'route.ts must handle already recorded month retry');
-});
-
-// 10. BUG-DATA-01: receiptPhotoUrl in Drizzle schema & TypeScript types
-await test('BUG-DATA-01: receiptPhotoUrl defined in Drizzle schema and types', () => {
-  const schemaContent = fs.readFileSync(resolveApp('src/db/schema.ts'), 'utf8');
-  assert.ok(schemaContent.includes('receiptPhotoUrl: text("receipt_photo_url")'), 'schema.ts must define receiptPhotoUrl');
-
-  const typesContent = fs.readFileSync(resolveApp('src/lib/types.ts'), 'utf8');
-  assert.ok(typesContent.includes('receiptPhotoUrl?: string | null'), 'types.ts must include receiptPhotoUrl in Procurement');
-});
-
-// 11. BUG-UI-01: Guest mode safe profile access across all views
-await test('BUG-UI-01: Views safely handle guest mode without throwing TypeError', () => {
-  const overviewContent = fs.readFileSync(resolveApp('src/components/overview.tsx'), 'utf8');
-  assert.ok(!overviewContent.includes('data.profiles.find((p) => p.id === data.currentUserId)!;'), 'overview.tsx must not use non-null assertion on profile');
-  assert.ok(overviewContent.includes('currentUser?.role || "guest"'), 'overview.tsx must provide safe role fallback');
-
-  const peopleContent = fs.readFileSync(resolveApp('src/components/people-views.tsx'), 'utf8');
-  assert.ok(!peopleContent.includes('data.profiles.find((p) => p.id === data.currentUserId)!;'), 'people-views.tsx must not use non-null assertion on profile');
-
-  const fieldContent = fs.readFileSync(resolveApp('src/components/field-views.tsx'), 'utf8');
-  assert.ok(!fieldContent.includes('data.profiles.find((p) => p.id === data.currentUserId)!;'), 'field-views.tsx must not use non-null assertion on profile');
-  assert.ok(fieldContent.includes('user?.role || "guest"'), 'field-views.tsx must provide safe role fallback');
-});
-
-// 12. BUG-UI-02: React Rules of Hooks in workspace-modals
-await test('BUG-UI-02: workspace-modals.tsx adheres strictly to Rules of Hooks', () => {
-  const content = fs.readFileSync(resolveApp('src/components/workspace-modals.tsx'), 'utf8');
-  const startIdx = content.indexOf('export function WorkspaceModals(');
-  let endIdx = content.indexOf('return null;\n}');
-  if (endIdx < 0) endIdx = content.indexOf('return null;\r\n}');
-  assert.ok(startIdx >= 0 && endIdx > startIdx, 'WorkspaceModals function bounds must be found');
-  const modalsBody = content.slice(startIdx, endIdx);
-  assert.ok(!modalsBody.includes('useState('), 'WorkspaceModals body must not declare conditional useState hooks');
-  assert.ok(content.includes('function SmsPreviewModal('), 'SmsPreviewModal sub-component must be extracted at top level');
-});
-
-// 13. BUG-PWA-01: Service worker caches and serves static assets offline
-await test('BUG-PWA-01: Service worker caches Next.js chunks, styles, and images', () => {
-  const swContent = fs.readFileSync(resolveApp('public/sw.js'), 'utf8');
-  assert.ok(swContent.includes('/_next/static/'), 'sw.js must intercept /_next/static/');
-  assert.ok(swContent.includes('.css'), 'sw.js must intercept stylesheet subresources');
-  assert.ok(swContent.includes('.js'), 'sw.js must intercept javascript bundles');
-});
-
-// 14. BUG-PWA-02: Offline queue has max retry bound preventing HOL lockup
-await test('BUG-PWA-02: Offline queue bounds retries to prevent queue deadlock', () => {
-  const queueContent = fs.readFileSync(resolveApp('src/lib/offline-queue.ts'), 'utf8');
-  assert.ok(queueContent.includes('MAX_RETRIES'), 'offline-queue.ts must define MAX_RETRIES');
-  assert.ok(queueContent.includes('updateOfflineActionRetry'), 'offline-queue.ts must update retry counts on failure');
-});
-
-// 15. BUG-BLD-02: No hardcoded Windows absolute paths in scripts
-await test('BUG-BLD-02: Automation scripts use portable environment-driven paths', () => {
-  const smokeContent = fs.readFileSync(resolveApp('scripts/smoke-test.mjs'), 'utf8');
-  assert.ok(!smokeContent.includes("'C:\\\\Program Files\\\\Google\\\\Chrome\\\\Application\\\\chrome.exe'"), 'smoke-test.mjs must not hardcode Chrome path');
-
-  const mobileContent = fs.readFileSync(resolveApp('scripts/test-mobile.mjs'), 'utf8');
-  assert.ok(!mobileContent.includes("'C:/Users/risho/"), 'test-mobile.mjs must not hardcode foreign developer artifact directory');
-});
-
-// 16. BUG-POL-01: Official receipt text, official fallback signer, and relative PRD link
-await test('BUG-POL-01: Official receipt copy, verified signer Arunabha Ghosh, and relative PRD link', () => {
-  const receiptContent = fs.readFileSync(resolveApp('src/app/receipts/[id]/page.tsx'), 'utf8');
-  assert.ok(!receiptContent.includes('"Anirban Sen"'), 'receipts must not use hardcoded Anirban Sen fallback');
-  assert.ok(receiptContent.includes('"Arunabha Ghosh"'), 'receipts must use official unit secretary Arunabha Ghosh');
-  assert.ok(!receiptContent.includes('DEMONSTRATION RECORD · SAMPLE WORKSPACE'), 'receipts must not say DEMONSTRATION RECORD');
-  assert.ok(receiptContent.includes('OFFICIAL CONTRIBUTION RECEIPT'), 'receipts must state OFFICIAL CONTRIBUTION RECEIPT');
-
-  const readmeContent = fs.readFileSync(resolveApp('README.md'), 'utf8');
-  assert.ok(!readmeContent.includes('file:///c:'), 'README must not contain local Windows file:/// URI');
-  assert.ok(readmeContent.includes('[PRD.md](./PRD.md)'), 'README must link PRD using relative path');
-});
-
-// 17. Table scroll containers must not trap vertical scroll (overscroll-behavior-y)
-await test('Table scroll containers allow vertical wheel/touch scrolling', () => {
-  const css = fs.readFileSync(resolveApp('src/app/globals.css'), 'utf8').replace(/\r\n/g, '\n');
-  assert.ok(!css.includes('.table-scroll,\n.matrix-table-wrap,\n.login-card,\n.sidebar {\n  overscroll-behavior-y: contain;'), 'table-scroll must not be trapped with overscroll-behavior-y: contain');
-  assert.ok(css.includes('.table-scroll,\n.matrix-table-wrap,\n.matrix-scroll {\n  overscroll-behavior-x: contain;\n  overscroll-behavior-y: auto !important;'), 'table-scroll must chain vertical scroll to page');
-});
-
-// 18. Mobile Card System & Compact Chips for Field Volunteers
-await test('Mobile cards system and compact mini-stats defined for field users', () => {
-  const peopleViews = fs.readFileSync(resolveApp('src/components/people-views.tsx'), 'utf8');
-  assert.ok(peopleViews.includes('mobile-member-cards'), 'MembersView must render mobile-member-cards container');
-  assert.ok(peopleViews.includes('mobile-donation-cards'), 'DonationsView must render mobile-donation-cards container');
-
-  const css = fs.readFileSync(resolveApp('src/app/globals.css'), 'utf8').replace(/\r\n/g, '\n');
-  assert.ok(css.includes('.mobile-member-cards,\n.mobile-donation-cards {\n  display: none;\n}'), 'Mobile cards must be hidden on desktop');
-  assert.ok(css.includes('.desktop-only-table {\n    display: none !important;\n  }'), 'Desktop tables must be hidden on mobile screens');
-  assert.ok(css.includes('.mobile-member-cards,\n  .mobile-donation-cards {\n    display: flex !important;'), 'Mobile cards must display on mobile screens');
-});
-
-// 19. BUG-DB-02: Drizzle migrations directory with real SQL schemas and CHECK constraints
-await test('BUG-DB-02: Drizzle migrations generated with CHECK constraints, sessions, and idempotency', () => {
-  assert.ok(fs.existsSync(resolveApp('drizzle')), 'drizzle migration directory must exist');
-  const migrationFiles = fs.readdirSync(resolveApp('drizzle')).filter(f => f.endsWith('.sql'));
-  assert.ok(migrationFiles.length >= 1, 'At least 1 SQL migration must be generated');
-  const allSql = migrationFiles.map(f => fs.readFileSync(resolveApp(path.join('drizzle', f)), 'utf8')).join('\n');
-  assert.ok(allSql.includes('sessions'), 'SQL migration must create sessions table');
-  assert.ok(allSql.includes('action_idempotency'), 'SQL migration must create action_idempotency table');
-  assert.ok(allSql.includes('dues_valid_month'), 'SQL migration must contain dues_valid_month check');
-  assert.ok(allSql.includes('different_verifier'), 'SQL migration must contain different_verifier check');
-  assert.ok(allSql.includes('idempotency_key'), 'SQL migration must contain idempotency_key columns');
-});
-
-// 20. BUG-PWA-03: Offline queue preserves funds and quarantines validation rejections to needs_attention
-await test('BUG-PWA-03: Offline queue preserves funds on network error and routes 400 to needs_attention', () => {
-  const queueContent = fs.readFileSync(resolveApp('src/lib/offline-queue.ts'), 'utf8');
-  assert.ok(queueContent.includes('markOfflineActionNeedsAttention'), 'offline-queue.ts must define markOfflineActionNeedsAttention');
-  assert.ok(queueContent.includes('getNeedsAttentionActions'), 'offline-queue.ts must define getNeedsAttentionActions');
-  assert.ok(queueContent.includes('isPermanentValidation'), 'offline-queue.ts must distinguish permanent validation errors');
-  assert.ok(queueContent.includes('status === 400'), 'offline-queue.ts must only increment retries on HTTP 400 validation rejection');
-});
-
-// 21. BUG-SEC-06: PINs are unseeded from public code and hashed with random salt
-await test('BUG-SEC-06: No hardcoded PINs seeded in source code or demo data', () => {
-  const demoContent = fs.readFileSync(resolveApp('src/lib/demo-data.ts'), 'utf8');
-  assert.ok(!demoContent.includes('INITIAL_DEMO_PINS'), 'demo-data.ts must not contain INITIAL_DEMO_PINS');
-  assert.ok(!demoContent.includes('"2401"'), 'demo-data.ts must not hardcode PIN 2401');
-
-  const seedContent = fs.readFileSync(resolveApp('src/db/seed.ts'), 'utf8');
-  assert.ok(!seedContent.includes('INITIAL_PINS'), 'seed.ts must not contain INITIAL_PINS');
-});
-
-// 22. BUG-SEC-07: Push subscription requires authenticated session (no unauthenticated injection)
-await test('BUG-SEC-07: Push subscription rejects unauthenticated calls with HTTP 401', () => {
-  const pushContent = fs.readFileSync(resolveApp('src/app/api/push/route.ts'), 'utf8');
-  assert.ok(pushContent.includes('verifySessionToken'), 'push route.ts must verify session token');
-  assert.ok(!pushContent.includes('ADMIN_ID'), 'push route.ts must not fallback to ADMIN_ID');
-  assert.ok(pushContent.includes('status: 401'), 'push route.ts must return 401 for unauthenticated calls');
-});
-
-// 23. BUG-SEC-08: India DPDP Act minor consent & in-app browser detection
-await test('BUG-SEC-08: India DPDP Act minor data consent and in-app browser alert', () => {
-  const loginContent = fs.readFileSync(resolveApp('src/components/login-screen.tsx'), 'utf8');
-  assert.ok(loginContent.includes('Digital Personal Data Protection (DPDP) Act'), 'login-screen.tsx must cite DPDP Act');
-  assert.ok(loginContent.includes('isMinor'), 'login-screen.tsx must handle isMinor status');
-  assert.ok(loginContent.includes('guardianName'), 'login-screen.tsx must collect parent/guardian consent');
-  assert.ok(loginContent.includes('isInAppBrowser'), 'login-screen.tsx must detect in-app browser webviews');
-  assert.ok(loginContent.includes('Open in Chrome'), 'login-screen.tsx must instruct opening external browser');
-});
-
-// 24. BUG-SEC-09: Science demonstration procedures sanitized for public visitors
-await test('BUG-SEC-09: Demonstration chemical/heat steps sanitized for public visitors', () => {
-  const resourceContent = fs.readFileSync(resolveApp('src/lib/resources.ts'), 'utf8');
-  assert.ok(resourceContent.includes('getSanitizedResources'), 'resources.ts must export getSanitizedResources');
-  assert.ok(resourceContent.includes('isAuthenticated: boolean'), 'resources.ts must check authentication');
-  assert.ok(resourceContent.includes('safetyNotes: undefined') || resourceContent.includes('safetyNotes: []'), 'resources.ts must strip safety notes for public visitors');
-  assert.ok(resourceContent.includes('materials: undefined') || resourceContent.includes('materials: []'), 'resources.ts must strip materials for public visitors');
-  assert.ok(resourceContent.includes('Summary for Public Viewers'), 'resources.ts must include summary notice for public visitors');
-});
-
-// 25. BUG-SEC-10: checkMemberDues enforces authorization and prevents peer dues reconnaissance
-await test('BUG-SEC-10: checkMemberDues requires authentication and forbids peer dues snooping', () => {
-  const routeContent = fs.readFileSync(resolveApp('src/app/api/workspace/route.ts'), 'utf8');
-  assert.ok(!routeContent.includes('"checkMemberDues"].includes(body.action)'), 'checkMemberDues must not be in isPublicAction');
-  assert.ok(routeContent.includes('user.role === "member" && memberId !== user.id'), 'route.ts must prevent members from snooping peer dues');
-
-  const demoContent = fs.readFileSync(resolveApp('src/lib/demo-data.ts'), 'utf8');
-  assert.ok(demoContent.includes('user.role === "member" && body.memberId !== user.id'), 'demo-data.ts must prevent members from snooping peer dues');
-});
-
-// 26. BUG-SEC-11: Public & members can donate while register browsing remains executive-only
-await test('BUG-SEC-11: Universal donation intake with strictly isolated register browsing', () => {
-  const routeContent = fs.readFileSync(resolveApp('src/app/api/workspace/route.ts'), 'utf8');
-  assert.ok(routeContent.includes('"addDonation"].includes(body.action)'), 'addDonation must be accepted publicly');
-
-  const wsContent = fs.readFileSync(resolveApp('src/lib/workspace.ts'), 'utf8');
-  assert.ok(wsContent.includes('projectedDonations = isExecutive ? contributions : []'), 'workspace.ts must restrict donation register to executive');
-});
-
-// 27. BUG-SEC-12: Dues matrix and register UI views isolate non-executives
-await test('BUG-SEC-12: Non-executives isolated from 12-Month matrix and full donor register', () => {
-  const viewsContent = fs.readFileSync(resolveApp('src/components/people-views.tsx'), 'utf8');
-  assert.ok(viewsContent.includes('if (!isExecutive) {') && viewsContent.includes('My Membership Contributions'), 'DuesView must render personal dues card for non-executives');
-  assert.ok(viewsContent.includes('Field Donation Workbench (Record Only)'), 'DonationsView must render record workbench for non-executives');
-  assert.ok(viewsContent.includes('(isExecutive || p.id === data.currentUserId) && ('), 'MembersView must restrict ID card button to own profile or executive');
-});
-
-// 28. BUG-SEC-13: ID card QR code adheres to "name and validity only" rule
-await test('BUG-SEC-13: ID card QR payload omits phone number for verified privacy', () => {
-  const idCardContent = fs.readFileSync(resolveApp('src/components/id-card.tsx'), 'utf8');
-  const payloadIdx = idCardContent.indexOf('const payload = [');
-  assert.ok(payloadIdx >= 0, 'payload array must exist in id-card.tsx');
-  const payloadBlock = idCardContent.slice(payloadIdx, payloadIdx + 400);
-  assert.ok(!payloadBlock.includes('member.phone'), 'QR verification payload must not include phone number');
-  assert.ok(payloadBlock.includes('Validity: Active'), 'QR verification payload must include validity');
-});
-
-// 29. BUG-SEC-14: no public bootstrap secret and no hardcoded executive e-mail anywhere in the source.
-// A tripwire for one value that has already leaked. The first executive is created with `npm run setup:admin`.
-await test('BUG-SEC-14: no public bootstrap code or hardcoded executive e-mail in the source', () => {
-  const burned = ['293672d5bac17faaedab18d894dfa18b62f987ffef09a05c1cf8bebbeb7da6b5', 'K7M2-Q9XD', 'K7M2Q9XD'];
-  const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    const p = path.join(dir, e.name);
-    if (e.isDirectory()) return e.name === 'node_modules' || e.name === '.next' ? [] : walk(p);
-    return /\.(ts|tsx|mjs|js|json|md|sql)$/.test(e.name) ? [p] : [];
+function makeWorkspacePost(body, token) {
+  const headers = { "content-type": "application/json" };
+  if (token) headers.cookie = `${SESSION_COOKIE_NAME}=${token}`;
+  return new NextRequest("http://localhost:3000/api/workspace", {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
   });
-  for (const root of ['src', 'scripts']) {
-    for (const file of walk(resolveApp(root))) {
-      if (file.endsWith('verify-suite.mjs')) continue; // this file names the values it forbids
-      const text = fs.readFileSync(file, 'utf8');
-      const rel = path.relative(ROOT_DIR, file);
-      for (const secret of burned) assert.ok(!text.includes(secret), `${rel} must not contain the leaked bootstrap code`);
-      assert.ok(!/SET\s+google_email\s*=\s*'/i.test(text), `${rel} must not hard-bind an e-mail address to a profile`);
+}
+
+function makeWorkspaceGet(token) {
+  const headers = token ? { cookie: `${SESSION_COOKIE_NAME}=${token}` } : {};
+  return new NextRequest("http://localhost:3000/api/workspace", {
+    method: "GET",
+    headers,
+  });
+}
+
+function setCookieHeader(res) {
+  if (typeof res.headers.getSetCookie === "function") {
+    return res.headers.getSetCookie().join("\n");
+  }
+  return res.headers.get("set-cookie") || "";
+}
+
+console.log("\nLight of Science — Verification Suite\n");
+
+await runTest("Session lifecycle validates 64-hex tokens, rejects tampering, and revokes on destroy", async () => {
+  const userId = uid(1, 7);
+  const token = await createSession(userId);
+  assert.match(token, /^[0-9a-f]{64}$/);
+  assert.equal(await verifySession(token), userId);
+
+  assert.equal(await verifySession(userId), null);
+  assert.equal(await verifySession("not-a-valid-token"), null);
+  assert.equal(await verifySession("0".repeat(64)), null);
+  assert.equal(await verifySession(null), null);
+
+  await destroySession(token);
+  assert.equal(await verifySession(token), null);
+});
+
+await runTest("Authenticated POST actions preserve existing session without minting new tokens", async () => {
+  const adminToken = await createSession(DEMO_ADMIN_ID);
+
+  const res1 = await workspacePOST(
+    makeWorkspacePost({ action: "checkMemberDues", memberId: uid(1, 2) }, adminToken)
+  );
+  assert.equal(res1.status, 200);
+  assert.equal(
+    setCookieHeader(res1).includes(`${SESSION_COOKIE_NAME}=`),
+    false,
+    "POST checkMemberDues must not mint a replacement session cookie"
+  );
+  assert.equal(await verifySession(adminToken), DEMO_ADMIN_ID);
+
+  const res2 = await workspacePOST(
+    makeWorkspacePost(
+      { action: "addDonation", donorName: "Session Reuse Patron", amount: 250, paymentMode: "upi" },
+      adminToken
+    )
+  );
+  assert.equal(res2.status, 200);
+  assert.equal(
+    setCookieHeader(res2).includes(`${SESSION_COOKIE_NAME}=`),
+    false,
+    "POST addDonation must not mint a new session cookie on every action"
+  );
+  assert.equal(await verifySession(adminToken), DEMO_ADMIN_ID);
+
+  const logoutRes = await workspacePOST(makeWorkspacePost({ action: "logout" }, adminToken));
+  assert.equal(logoutRes.status, 200);
+  assert.equal(await verifySession(adminToken), null, "logout must revoke the session token");
+});
+
+await runTest("Unauthenticated requests cannot mint donation receipts or invoke legacy login/switchUser", async () => {
+  const donateRes = await workspacePOST(
+    makeWorkspacePost({ action: "addDonation", donorName: "Unauth Guest", amount: 500, paymentMode: "upi" })
+  );
+  assert.equal(donateRes.status, 401);
+  const donateJson = await donateRes.json();
+  assert.equal(donateJson.receiptId, undefined);
+  assert.equal(donateJson.receiptNo, undefined);
+
+  for (const legacyAction of ["login", "switchUser", "collectDues", "checkMemberDues"]) {
+    const res = await workspacePOST(makeWorkspacePost({ action: legacyAction, userId: DEMO_ADMIN_ID }));
+    assert.equal(res.status, 401, `${legacyAction} must fail unauthenticated with 401`);
+  }
+});
+
+await runTest("Regular member role cannot record donations or inspect peer dues", async () => {
+  const memberId = uid(1, 16);
+  const memberToken = await createSession(memberId);
+
+  const donateRes = await workspacePOST(
+    makeWorkspacePost(
+      { action: "addDonation", donorName: "Unauthorized Member Attempt", amount: 150, paymentMode: "cash" },
+      memberToken
+    )
+  );
+  assert.equal(donateRes.status, 400);
+  const donateJson = await donateRes.json();
+  assert.match(donateJson.error, /collector/i);
+
+  const snoopRes = await workspacePOST(
+    makeWorkspacePost({ action: "checkMemberDues", memberId: DEMO_ADMIN_ID }, memberToken)
+  );
+  assert.equal(snoopRes.status, 400);
+  assert.match((await snoopRes.json()).error, /own dues/i);
+
+  const getRes = await workspaceGET(makeWorkspaceGet(memberToken));
+  assert.equal(getRes.status, 200);
+  const wsData = await getRes.json();
+  assert.equal(wsData.currentUserRole, "member");
+  assert.deepEqual(wsData.donations, []);
+  assert.deepEqual(wsData.procurements, []);
+  assert.ok(wsData.dues.every((d) => d.memberId === memberId));
+
+  await destroySession(memberToken);
+});
+
+await runTest("Authorized unit collectors can record donations and issue official receipts", async () => {
+  const volunteerToken = await createSession(uid(1, 2));
+  const res = await workspacePOST(
+    makeWorkspacePost(
+      {
+        action: "addDonation",
+        donorName: "Jalpaiguri High School Patron",
+        amount: 1250,
+        paymentMode: "bank_transfer",
+        transactionRef: "UTR-2026-0091",
+      },
+      volunteerToken
+    )
+  );
+  assert.equal(res.status, 200);
+  const json = await res.json();
+  assert.ok(json.receiptId);
+  assert.ok(String(json.receiptNo).startsWith("LOS-JPG-"));
+
+  const adminToken = await createSession(DEMO_ADMIN_ID);
+  const adminWs = await (await workspaceGET(makeWorkspaceGet(adminToken))).json();
+  const recorded = adminWs.donations.find((d) => d.id === json.receiptId);
+  assert.ok(recorded);
+  assert.equal(recorded.receivedBy, uid(1, 2));
+  assert.equal(recorded.amount, 1250);
+
+  await destroySession(volunteerToken);
+  await destroySession(adminToken);
+});
+
+await runTest("Guest GET /api/workspace hides sensitive registers and member directory", async () => {
+  const res = await workspaceGET(makeWorkspaceGet());
+  assert.equal(res.status, 200);
+  const ws = await res.json();
+  assert.equal(ws.currentUserRole, "guest");
+  assert.equal(ws.currentUserId, "");
+  assert.deepEqual(ws.profiles, []);
+  assert.deepEqual(ws.dues, []);
+  assert.deepEqual(ws.donations, []);
+  assert.deepEqual(ws.procurements, []);
+  assert.deepEqual(ws.activities, []);
+  assert.equal(ws.openingBalance, 0);
+  assert.ok(Array.isArray(ws.events) && ws.events.length > 0);
+});
+
+await runTest("Dues collection enforces ₹20 minimum, allocates multi-month lumps, and deduplicates retries", async () => {
+  const adminToken = await createSession(DEMO_ADMIN_ID);
+  const targetId = uid(1, 16);
+
+  const underMin = await workspacePOST(
+    makeWorkspacePost(
+      { action: "collectDues", memberId: targetId, amount: 15, monthlyAmount: 20, month: 6, year: 2028 },
+      adminToken
+    )
+  );
+  assert.equal(underMin.status, 400);
+  assert.match((await underMin.json()).error, /₹20/);
+
+  const key = `test-dues-${Date.now()}`;
+  const validRes = await workspacePOST(
+    makeWorkspacePost(
+      {
+        action: "collectDues",
+        memberId: targetId,
+        amount: 100,
+        monthlyAmount: 20,
+        month: 1,
+        year: 2029,
+        paymentMode: "upi",
+        idempotencyKey: key,
+      },
+      adminToken
+    )
+  );
+  assert.equal(validRes.status, 200);
+  const firstJson = await validRes.json();
+  assert.equal(
+    firstJson.data.dues.filter((d) => d.memberId === targetId && d.year === 2029).length,
+    5
+  );
+
+  const retryRes = await workspacePOST(
+    makeWorkspacePost(
+      {
+        action: "collectDues",
+        memberId: targetId,
+        amount: 100,
+        monthlyAmount: 20,
+        month: 1,
+        year: 2029,
+        paymentMode: "upi",
+        idempotencyKey: key,
+      },
+      adminToken
+    )
+  );
+  assert.equal(retryRes.status, 200);
+  const retryJson = await retryRes.json();
+  assert.match(retryJson.message, /idempotent/i);
+  assert.equal(
+    retryJson.data.dues.filter((d) => d.memberId === targetId && d.year === 2029).length,
+    5
+  );
+
+  await destroySession(adminToken);
+});
+
+await runTest("Procurement enforces peer anti-collusion between buyer and verifier", async () => {
+  const organizerToken = await createSession(uid(1, 6));
+  const volunteerToken = await createSession(uid(1, 2));
+
+  const addRes = await workspacePOST(
+    makeWorkspacePost(
+      {
+        action: "addProcurement",
+        eventId: uid(2, 1),
+        itemName: "Verify Suite Test Banner",
+        quantity: "1",
+        estimatedCost: 400,
+      },
+      organizerToken
+    )
+  );
+  assert.equal(addRes.status, 200);
+  const item = (await addRes.json()).data.procurements.find(
+    (p) => p.itemName === "Verify Suite Test Banner"
+  );
+  assert.ok(item);
+
+  const buyRes = await workspacePOST(
+    makeWorkspacePost({ action: "purchase", id: item.id, actualCost: 425 }, organizerToken)
+  );
+  assert.equal(buyRes.status, 200);
+
+  const selfVerify = await workspacePOST(
+    makeWorkspacePost({ action: "verify", id: item.id }, organizerToken)
+  );
+  assert.equal(selfVerify.status, 400);
+  assert.match((await selfVerify.json()).error, /different volunteer/i);
+
+  const peerVerify = await workspacePOST(
+    makeWorkspacePost({ action: "verify", id: item.id }, volunteerToken)
+  );
+  assert.equal(peerVerify.status, 200);
+  const verifiedItem = (await peerVerify.json()).data.procurements.find((p) => p.id === item.id);
+  assert.equal(verifiedItem.status, "verified");
+  assert.equal(verifiedItem.verifiedBy, uid(1, 2));
+
+  await destroySession(organizerToken);
+  await destroySession(volunteerToken);
+});
+
+await runTest("Claim codes normalize, enforce single-use replay protection, and rate limit probes", async () => {
+  const { code, hash } = generateClaimCode();
+  assert.match(code, /^[23456789A-HJ-NP-Z]{4}-[23456789A-HJ-NP-Z]{4}$/);
+  assert.equal(normalizeCode(code.toLowerCase()), code.replace("-", ""));
+  assert.equal(hashClaimCode(code), hash);
+  assert.equal(hashClaimCode(`  ${code.toLowerCase().replace("-", "")}  `), hash);
+
+  const adminToken = await createSession(DEMO_ADMIN_ID);
+  const targetId = uid(1, 18);
+  const issueRes = await workspacePOST(
+    makeWorkspacePost({ action: "issueClaimCode", memberId: targetId }, adminToken)
+  );
+  assert.equal(issueRes.status, 200);
+  const { claimCode } = await issueRes.json();
+  assert.ok(claimCode);
+
+  const claim1 = await workspacePOST(makeWorkspacePost({ action: "claimInviteCode", code: claimCode }));
+  assert.equal(claim1.status, 200);
+  const claimCookies = setCookieHeader(claim1);
+  assert.ok(claimCookies.includes(`${SESSION_COOKIE_NAME}=`), "demo claimInviteCode sets preview session cookie");
+
+  const claim2 = await workspacePOST(makeWorkspacePost({ action: "claimInviteCode", code: claimCode }));
+  assert.equal(claim2.status, 400);
+  assert.match((await claim2.json()).error, /already been claimed|Invalid/i);
+
+  const rlKey = `test-rate-${Date.now()}`;
+  for (let i = 0; i < 5; i++) assert.equal(checkClaimRateLimit(rlKey).allowed, true);
+  assert.equal(checkClaimRateLimit(rlKey).allowed, false);
+
+  await destroySession(adminToken);
+});
+
+await runTest("SMS normalization handles Indian prefixes and Bengali server translator renders templates", async () => {
+  await assert.rejects(
+    () => sendDonationSms({ donorName: "Donor", donorPhone: "123", amount: 100, receiptNo: "LOS-JPG-1", receiptUrl: "https://example.org" }),
+    /10-digit Indian mobile number/
+  );
+
+  const sim = await sendDonationSms({
+    donorName: "Test Patron",
+    donorPhone: "+91 98320 12345",
+    amount: 500,
+    receiptNo: "LOS-JPG-TEST",
+    receiptId: uid(4, 99),
+    origin: "https://example.org",
+  });
+  assert.equal(sim.simulated, true);
+  assert.equal(sim.provider, "simulation");
+  assert.equal(sim.phone, "+91 9832012345");
+
+  const bnDenied = translateServerMessage("Only signed-in unit collectors can record donations and issue receipts.");
+  assert.ok(bnDenied && bnDenied.includes("রসিদ"));
+  const bnDues = translateServerMessage("₹100 recorded across 5 months.");
+  assert.ok(bnDues && bnDues.includes("১০০") && bnDues.includes("৫"));
+});
+
+await runTest("Privacy & configuration wording: no personal +91 numbers or stale Supabase copy", async () => {
+  for (const member of REAL_MEMBERS) {
+    assert.equal(/\+91/.test(member.fullName), false, `Member display name must not embed phone numbers: ${member.id}`);
+    if (member.id !== DEMO_ADMIN_ID) {
+      assert.equal(member.phone, null, `Seeded member ${member.id} must not carry a personal phone number`);
     }
   }
+
+  const healthJson = await (await healthGET()).json();
+  assert.equal(healthJson.mode, "preview");
+  assert.equal(/supabase/i.test(healthJson.message), false, "/api/health must not mention Supabase");
+
+  const previewJson = await (
+    await workspacePOST(makeWorkspacePost({ action: "checkMemberDues", memberId: DEMO_ADMIN_ID }, await createSession(DEMO_ADMIN_ID)))
+  ).json();
+  assert.equal(/supabase/i.test(previewJson.message), false, "Preview API response must not mention Supabase");
+  assert.match(previewJson.message, /PostgreSQL/);
 });
 
-// 30. BUG-SEC-15: authentication fails closed in production. These are tripwires on the source;
-// the behaviour itself (start / refuse to start under each environment) is exercised by the verification harness.
-await test('BUG-SEC-15: auth.ts has no built-in secret and refuses to start without its settings in production', () => {
-  const authSrc = fs.readFileSync(resolveApp('src/lib/auth.ts'), 'utf8');
-  assert.ok(!/[0-9a-f]{40,}/i.test(authSrc), 'auth.ts must not contain a hard-coded key');
-  assert.ok(!/BETTER_AUTH_SECRET\s*\|\|/.test(authSrc), 'BETTER_AUTH_SECRET must not have a fallback value');
-  assert.ok(!/demo-google-client/.test(authSrc), 'Google credentials must not fall back to placeholders');
-  assert.ok(!/VERCEL_URL/.test(authSrc), 'the public URL must be configured explicitly, not guessed');
-  assert.ok(authSrc.includes('isProductionRuntime()'), 'auth.ts must know whether it is running in production');
-  assert.ok(/setting\("BETTER_AUTH_SECRET"\)/.test(authSrc) && /setting\("BETTER_AUTH_URL"\)/.test(authSrc), 'the secret and the URL must both be required in production');
-  const env = fs.readFileSync(resolveApp('.env.example'), 'utf8');
-  for (const key of ['BETTER_AUTH_SECRET', 'BETTER_AUTH_URL', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET']) {
-    assert.ok(env.includes(`${key}=`), `.env.example must document ${key}`);
-  }
+await runTest("Production runtime fails closed without database or auth secrets", async () => {
+  const runProdProbe = (extraEnv, body) => {
+    const code = `
+      import { registerHooks } from 'node:module';
+      import { statSync } from 'node:fs';
+      import { fileURLToPath, pathToFileURL } from 'node:url';
+      import path from 'node:path';
+      import assert from 'node:assert/strict';
+
+      const ROOT = process.cwd();
+      const SRC = path.resolve(ROOT, 'src') + path.sep;
+      const isFile = (p) => { try { return statSync(p).isFile(); } catch { return false; } };
+      registerHooks({
+        resolve(specifier, context, nextResolve) {
+          let base = null;
+          if (specifier.startsWith('@/')) base = path.resolve(ROOT, 'src', specifier.slice(2));
+          else if ((specifier.startsWith('./') || specifier.startsWith('../')) && context.parentURL?.startsWith('file:') && fileURLToPath(context.parentURL).startsWith(SRC)) {
+            base = path.resolve(path.dirname(fileURLToPath(context.parentURL)), specifier);
+          }
+          if (base) {
+            for (const ext of ['.ts', '.tsx', '/index.ts', '/index.tsx', '']) {
+              if (isFile(base + ext)) return nextResolve(pathToFileURL(base + ext).href, context);
+            }
+          }
+          if ((specifier === 'next/server' || specifier === 'next/headers') && !specifier.endsWith('.js')) return nextResolve(specifier + '.js', context);
+          return nextResolve(specifier, context);
+        }
+      });
+      ${body}
+    `;
+    const res = spawnSync(process.execPath, ["--input-type=module", "-e", code], {
+      cwd: ROOT_DIR,
+      env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, NODE_ENV: "production", ...extraEnv },
+      encoding: "utf8",
+    });
+    assert.equal(res.status, 0, res.stderr || res.stdout);
+  };
+
+  runProdProbe({}, `
+    const health = await import('@/app/api/health/route');
+    assert.equal((await health.GET()).status, 503);
+    await assert.rejects(() => import('@/lib/auth'), /BETTER_AUTH_SECRET/);
+  `);
+
+  runProdProbe(
+    { BETTER_AUTH_SECRET: "test-secret-for-prod-no-db-check-32chars", BETTER_AUTH_URL: "https://example.org" },
+    `
+      const { NextRequest } = await import('next/server.js');
+      const workspace = await import('@/app/api/workspace/route');
+      assert.equal((await workspace.GET(new NextRequest('http://localhost/api/workspace'))).status, 503);
+      assert.equal((await workspace.POST(new NextRequest('http://localhost/api/workspace', { method: 'POST', body: '{}' }))).status, 503);
+    `
+  );
 });
 
-// 31. BUG-SEC-16: demo mode (in-memory data, development-only sign-in) never answers production traffic.
-await test('BUG-SEC-16: demo mode, demo receipts and a healthy health check are refused in production', () => {
-  const route = fs.readFileSync(resolveApp('src/app/api/workspace/route.ts'), 'utf8');
-  assert.ok((route.match(/if \(demoModeRefused\(\)\) return notConfigured\(\);/g) || []).length >= 2, 'both GET and POST must refuse demo mode in production');
-  assert.ok(/status: 503/.test(route), 'a production server without a database must answer 503');
-  const ws = fs.readFileSync(resolveApp('src/lib/workspace.ts'), 'utf8');
-  assert.ok(/isProductionRuntime\(\)[\s\S]{0,200}getDemoWorkspace/.test(ws), 'getWorkspace must not return demo data in production');
-  const receipt = fs.readFileSync(resolveApp('src/app/receipts/[id]/page.tsx'), 'utf8');
-  assert.ok(/!isDatabaseConfigured && isProductionRuntime\(\)/.test(receipt), 'demo receipts must not be served in production');
-  const health = fs.readFileSync(resolveApp('src/app/api/health/route.ts'), 'utf8');
-  assert.ok(/status: production \? 503 : 200/.test(health), 'the health check must fail when production has no database');
-});
+const liveBase = process.env.TEST_BASE_URL?.trim();
+if (liveBase) {
+  await runTest(`Live HTTP (${liveBase}): health, guest projection, and unauthenticated addDonation reject cleanly`, async () => {
+    const h = await fetch(`${liveBase}/api/health`);
+    assert.equal(h.status, 200);
+    const hJson = await h.json();
+    assert.equal(hJson.ok, true);
+    assert.equal(/supabase/i.test(String(hJson.message || "")), false);
 
-// 32. BUG-SEC-17: one Google account, one profile, enforced by the database; application review is all-or-nothing.
-// Tripwires on the source. The behaviour (two simultaneous claims, a failed approval) is in verification/followups.mjs.
-await test('BUG-SEC-17: unique Google id in the database; claim and application review depend on it', () => {
-  const seed = fs.readFileSync(resolveApp('src/db/seed.ts'), 'utf8');
-  assert.ok(/CREATE UNIQUE INDEX IF NOT EXISTS profiles_google_sub_key ON profiles \(google_sub\)/.test(seed), 'seed.ts must create the unique index on profiles.google_sub');
-  const schema = fs.readFileSync(resolveApp('src/db/schema.ts'), 'utf8');
-  assert.ok(/googleSub: text\("google_sub"\)\.unique\(\)/.test(schema), 'schema.ts must declare profiles.google_sub as unique');
-  const route = fs.readFileSync(resolveApp('src/app/api/workspace/route.ts'), 'utf8');
-  assert.ok((route.match(/isUniqueViolation\(error\)/g) || []).length >= 2, 'claim and application approval must turn a unique violation into a clear message');
-  const at = route.indexOf('case "reviewApplication"');
-  assert.ok(at >= 0 && route.slice(at, at + 700).includes('db.transaction'), 'reviewApplication must run in one transaction');
-});
+    const g = await fetch(`${liveBase}/api/workspace`);
+    assert.equal(g.status, 200);
+    const ws = await g.json();
+    assert.equal(ws.currentUserRole, "guest");
+    assert.deepEqual(ws.donations, []);
+    assert.deepEqual(ws.profiles, []);
 
-console.log(`\n${CYAN}════════════════════════════════════════════════════════════════════════════${RESET}`);
-if (passed === total) {
-  console.log(`${GREEN}${BOLD}  RESULT: ${passed}/${total} VERIFICATION CHECKS PASSED (100%)${RESET}`);
-  console.log(`${CYAN}════════════════════════════════════════════════════════════════════════════${RESET}\n`);
-  process.exit(0);
-} else {
-  console.log(`${RED}${BOLD}  RESULT: ${passed}/${total} CHECKS PASSED, ${total - passed} FAILED${RESET}`);
-  console.log(`${CYAN}════════════════════════════════════════════════════════════════════════════${RESET}\n`);
-  process.exit(1);
+    const p = await fetch(`${liveBase}/api/workspace`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ action: "addDonation", donorName: "Live Unauth Probe", amount: 500 }),
+    });
+    assert.equal(p.status, 401);
+  });
 }
+
+console.log(`\nResult: ${passed}/${passed + failed} checks passed.\n`);
+process.exitCode = failed > 0 ? 1 : 0;

@@ -593,7 +593,7 @@ export const demoApplicationsStore: MembershipApplication[] = [];
 
 export async function executeDemoAction(action: string, body: any, currentUserId: string): Promise<{ message: string; receiptId?: string; receiptNo?: string; nextUser?: string; claimCode?: string }> {
   const state = getInMemoryState();
-  const isPublicAction = ["claimInviteCode", "applyToJoin", "addDonation"].includes(action);
+  const isPublicAction = ["claimInviteCode", "applyToJoin"].includes(action);
   const foundUser = state.profiles.find((p) => p.id === currentUserId);
   if (!isPublicAction && !foundUser) {
     throw new Error("Please log in to the workspace with your member account.");
@@ -823,6 +823,9 @@ export async function executeDemoAction(action: string, body: any, currentUserId
       break;
     }
     case "addDonation": {
+      if (!["admin", "organizer", "volunteer"].includes(user.role)) {
+        throw new Error("Only signed-in unit collectors can record donations and issue receipts.");
+      }
       const amount = Number(body.amount) || 500;
       const donationId = uid(4, state.donations.length + 1);
       const newDonation: Donation = {
@@ -835,7 +838,7 @@ export async function executeDemoAction(action: string, body: any, currentUserId
         transactionRef: body.transactionRef || null,
         receiptNo: `${identity.receiptPrefix}-${new Date().getFullYear()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
         smsSent: false,
-        receivedBy: user ? user.id : null,
+        receivedBy: user.id,
         idempotencyKey,
         createdAt: new Date().toISOString(),
       };
@@ -848,7 +851,7 @@ export async function executeDemoAction(action: string, body: any, currentUserId
         type: "donation",
         title: "New donation recorded",
         description: `${newDonation.donorName} contributed ₹${amount}.`,
-        actorId: user ? user.id : null,
+        actorId: user.id,
         targetId: donationId,
         amount,
         createdAt: new Date().toISOString(),

@@ -1,87 +1,70 @@
 # Light of Science · Jalpaiguri Unit Workspace
 **Breakthrough Science Society (BSS) — Unified Unit Management & Field Operations Platform**
 
-A responsive, database-backed progressive web platform built with Next.js (App Router), React, Tailwind CSS, PostgreSQL, and Drizzle ORM for **Light of Science (Breakthrough Science Society, Jalpaiguri Unit, West Bengal)**.
+A responsive, database-backed progressive web platform built with Next.js (App Router), React, Tailwind CSS, PostgreSQL, Drizzle ORM, and Better Auth for **Light of Science (Breakthrough Science Society, Jalpaiguri Unit, West Bengal)**.
 
-> 📄 **Official Specification:** See [PRD.md](./PRD.md) for the complete Product Requirements Document, module specifications, database schema, and multi-phase implementation roadmap.
-
----
-
-## Unit Identity & Print-Tech Design System
-
-The platform rejects generic AI-slop tropes (Inter defaults, purple gradients, uniform rounded cards, thin-line icons in coloured squares, three-equal-card grids). Instead, it commits to a **two-ink riso print & ledger book archetype**:
-- **Palette**: Rust (`#bf5029`) and Olive (`#6b7f50`) on warm newsprint paper (`#f5f3ea`), with charcoal ink (`#1e2418`) and subtle paper grain.
-- **Typography**: DM Sans paired with **Courier Prime** for typewriter-style circulars, voucher codes, numerals, and metadata; plus **Noto Sans Bengali** for the recurring native-script mark (`বিজ্ঞান` - *Science*).
-- **Leitmotif**: Print registration marks (`✛`), rubber stamps (`VERIFIED`, `URGENT`), ruled continuous ledger lines, and tear-off perforations.
-- **Official Society Identity**: Registered under West Bengal Societies Registration Act, 1961 · Regd. No. `S/86180 of 1996–97`. Headquarters: 8A, Creek Lane, Kolkata 700014. Unit: Jalpaiguri Unit.
+> 📄 **Specification:** See [PRD.md](./PRD.md) for the Product Requirements Document and schema background.
 
 ---
 
-## PRD Modules & Functional Specifications
+## Design System & Unit Identity
+
+- **Palette**: Forest green (`#1b4332`, hover `#112a20`) and muted sage (`#3e4a33`) on warm newsprint paper (`#f3efe4`), with charcoal ink (`#11170d`).
+- **Typography**: `DM Sans` for UI copy, `JetBrains Mono` for ledgers, serials, and metadata, plus `Noto Sans Bengali` for native-script (`বিজ্ঞান`) UI and translations.
+- **Official Society Identity**: Registered under the West Bengal Societies Registration Act, 1961 · Regd. No. `S/86180 of 1996–97`. Headquarters: `8A, Creek Lane, Kolkata 700014, West Bengal`. Unit: Jalpaiguri Unit.
+
+---
+
+## Core Modules
 
 ### Module A: Membership Dues & Treasury Ledger
-- **Strict Baseline Minimum**: ₹20 per member per month with no upper cap. Custom recurring pledges supported (₹50, ₹100, custom).
-- **Advance & Multi-Month Lump-Sum Auto-Allocation**: Bulk contributions (e.g. ₹240 or ₹500) automatically distribute across consecutive upcoming unpaid months on the ledger matrix.
-- **6-Month Inactivity Threshold Rule**: Automatically flags any member account with 6 consecutive unpaid months as `Inactive / Dues Pending` on unit rosters and provides dedicated filter tabs.
-- **Meeting Quick-Collector**: Fast entry dialog for unit executives to record cash, UPI, or bank transfer payments during weekly/monthly meetings with collector stamp attribution.
-- **12-Month Treasury Matrix**: Continuous ruled ledger grid displaying paid amounts, advance months (`ADV 100`, `ADV 50`), collector stamp popovers, and annual totals.
-- **Data Export**: Full UTF-8 CSV ledger download with formula sanitization.
+- **Baseline Minimum**: `CHECK` constraint enforces ₹20 minimum per member per month with no upper cap.
+- **Multi-Month Auto-Allocation**: Lump-sum payments distribute across consecutive upcoming unpaid months on the ledger matrix.
+- **6-Month Inactivity Rule**: Automatically flags accounts with 6 consecutive unpaid months as inactive on unit rosters.
+- **12-Month Treasury Matrix & CSV Export**: Continuous ledger grid with collector attribution and UTF-8 CSV download.
 
-### Module B: Donation Register & Extensible Receipts
-- **Public & Patron Contributions**: Tracks external contributions with categorization badges (`PATRON`, `INSTITUTION`, `COMMUNITY`, `CITIZEN`) and purpose attribution.
-- **Extensible Receipt Architecture**:
-  - Official Society Registration badge (`Regd. No. S/86180 of 1996–97`).
-  - Embossed circular SVG Unit Seal (`★ BREAKTHROUGH SCIENCE SOCIETY ★ JALPAIGURI UNIT ★ ESTD 1995` with `বিজ্ঞান`).
-  - Authorized Treasurer Signature Block graphic with officer title and date stamp.
-  - Perforated tear-off archive slip (`✄ ----------------- UNIT ARCHIVE COPY ----------------- ✄`).
-- **Multi-Channel Receipt Delivery**:
-  - Instant Universal Sharing: 1-click WhatsApp and Telegram direct sharing with pre-formatted contribution text.
-  - Direct link copy and A4 Print / Save PDF.
-  - Automated SMS Notification Gateway simulator tracking `SMS Dispatched` vs `SMS Ready` with handset carrier payload preview.
+### Module B: Donation Register & Verified Receipts
+- **Collector-Gated Entry**: Recording contributions and issuing official digital receipts (`addDonation`) is restricted to signed-in unit collectors (`admin`, `organizer`, `volunteer`). Unauthenticated visitors see official unit contact/support details instead of minting unverified receipts.
+- **Verifiable Receipt Architecture (`/receipts/[id]`)**: Includes official society registration (`S/86180 of 1996–97`), circular SVG unit seal, authorized signatory block, printable archive view, WhatsApp/Telegram sharing, and optional Fast2SMS / MSG91 dispatch tracking.
 
-### Module C: Real-Time Event Procurement & Dual Verification
-- **3-Stage State Machine**: `needed` (Orange), `purchased` (Yellow), `verified` (Green).
-- **Voucher Identification**: Serial requisition codes (`REQ-26-01`, `REQ-26-02`...).
-- **Urgent Field Alerting**: Requisitions for events within 48 hours receive prominent `URGENT <48H` stamps and trigger the top broadcast alert.
-- **Exact Out-of-Pocket Expenditure Logging**: Buyers record the exact amount paid without pre-approval caps. Visual spend badges show budget deviations (`-₹120 under estimate` or `+₹234 over estimate (logged without bottleneck)`).
-- **Anti-Collusion Enforcement**: Database constraint `CHECK (verified_by != purchased_by)` prevents self-verification. The UI displays an explicit lock banner when the current user is the buyer.
-- **Verification Finality**: Physical inspection by a peer volunteer alone closes the item. No administrative reimbursement bottleneck. Stamped with double-ruled `PEER VERIFIED AT VENUE` stamp.
+### Module C: Event Procurement & Peer Verification
+- **3-Stage Workflow**: `needed` -> `purchased` -> `verified`, with `URGENT` flagging for events within 48 hours.
+- **Anti-Collusion Enforcement**: PostgreSQL constraint `CHECK (verified_by != purchased_by)` prevents buyers from self-verifying their own purchases.
 
-### Module D: Notification Engine (PWA & Web Push)
-- Real-time in-app activity stream for treasury, procurement, and broadcasts.
-- Web Push API with VAPID key exchange and service worker background alerts.
-- Dedicated notifications panel with category filters, unread counts, and 1-click jump actions.
-- Optional audible notification chime and dues reminder toggle.
+### Module D: Notifications & Offline Queue
+- Role-scoped in-app activity stream and Web Push alerts (VAPID) with IndexedDB offline action queuing.
 
-### Module E: Field Repertoire & Anti-Superstition Lab
-- **Demonstration Protocols**:
-  - 🧪 *Spontaneous fire without matchsticks* (Potassium permanganate + glycerin oxidation).
-  - 🍋 *The bleeding lemon illusion* (Ferric chloride + potassium thiocyanate complexation).
-  - 👣 *Walking on burning coals (Angaar)* (Thermal conductivity & Leidenfrost physics).
-  - 🦯 *Bending iron rod on the neck* (Lever arm mechanics & force distribution).
-- **Interactive Repertoire**: Step-by-step narration guides, materials checklist, mandatory safety protocols, and inquiry prompts.
-- **Campaign Literature**: Draft resolution demanding a National Anti-Superstition Act, North Bengal ecological monitoring toolkit, and astronomical sky-gazing camp manual.
-- **Poster & Publication Archive**: High-resolution All India Science Conference 2025 poster inspector & download, Breakthrough Science Journal archive.
+### Module E: Field Repertoire & Campaigns
+- Interactive anti-superstition demonstration scripts with materials and safety protocols, plus campaign reports, sky-watching guides, and circulars.
 
 ---
 
-## Bengali (বাংলা) Support
+## Bengali (`বাংলা`) Support
 
-The **EN | বাং** switch (login screen and top bar) turns the whole workspace into Bengali. The choice is remembered on the device, and English stays the default. The Bengali is written to read as Bengali, not word-for-word English: *চাঁদা* for dues, *অনুদান* for donations, *রসিদ* for receipts, Bengali digits for counts, amounts and dates, and *।* to end sentences.
+The **EN | বাং** switch toggles the workspace between English and Bengali while persisting the preference per device.
 
-- **Where the text lives**: English wording is the key. `src/lib/i18n-bn.ts` maps each exact English string to its Bengali. A string with no entry simply shows in English, and in development the browser console warns once and lists it in `window.__i18nMissing`.
-- **Writing new screens**: `const { t, tx, num, money, fmtDate } = useI18n();` then `t("Add member")`, `t("{count} members", { count })` for placeholders, `tx(...)` for text containing `<strong>`/`<em>`, and `num()`, `money()` and `fmtDate()` for numbers, rupees and dates. Wrap text when it is rendered. Never wrap values that are stored, compared or sent to the server (state values, `<option value>`, IDs, CSV, QR payloads).
-- **Messages from the server** that carry names or amounts (`"Application from {name} was rejected."`) go in the `BN_SERVER` table at the bottom of the same file, with the same `{placeholders}` in the Bengali.
-- **Content that ships with the app** (events, circulars, resources, sample activity) is translated by its exact English text in the same dictionary. `src/lib/localize-content.ts` applies it in one place, so anything a member types themselves is shown exactly as typed.
-- **Left in English on purpose**: member and donor names, phone numbers, e-mail addresses, IDs, SMS text, CSV and QR contents, and the text of browser push notifications.
+- **Client strings (`src/lib/i18n-bn.ts`)**: Lookup dictionary via `useI18n()` (`t`, `tx`, `num`, `money`, `fmtDate`).
+- **Server templates (`BN_SERVER` + `src/lib/i18n-server-messages.ts`)**: Pattern-matched translations for dynamic API responses and activity logs.
+- **App seed content (`src/lib/localize-content.ts`)**: Translates built-in campaigns and circulars while keeping member-entered content verbatim.
 
 ---
 
-## Technical Validation
+## Local Setup & Validation
 
-The project passes the platform's full validation sequence:
-1. `npx next typegen`
-2. `npm exec tsc -- --noEmit --pretty false`
-3. `npm run build`
-4. `build_and_start` (database bootstrap & `/api/health` check)
-5. `node scripts/smoke-test.mjs` (comprehensive automated Playwright regression suite covering all modules, permissions, offline routing, manifest, and mobile navigation).
+1. Copy `.env.example` to `.env.local` and configure `DATABASE_URL` (PostgreSQL), `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `GOOGLE_CLIENT_ID`, and `GOOGLE_CLIENT_SECRET` (optional: `NEXT_PUBLIC_UNIT_UPI_ID`, SMS provider keys, VAPID keys).
+2. Create or reset the initial executive invite code:
+   ```bash
+   npm run setup:admin
+   ```
+3. Start development or validate the build:
+   ```bash
+   npm run dev
+   npm run typecheck
+   npm run lint
+   npm run build
+   npm test
+   ```
+   Optional live HTTP checks against a running server:
+   ```bash
+   TEST_BASE_URL=http://localhost:3000 npm test
+   ```

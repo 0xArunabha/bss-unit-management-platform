@@ -79,7 +79,7 @@ export async function POST(request: NextRequest) {
     }
     // Actions that do not need an existing member session. Signing in is NOT one of them:
     // the only way in is a Google session linked to a member profile (see page.tsx / getWorkspace).
-    const isPublicAction = ["claimInviteCode", "applyToJoin", "addDonation"].includes(body.action);
+    const isPublicAction = ["claimInviteCode", "applyToJoin"].includes(body.action);
 
     if (body.action === "claimInviteCode") {
       const clientIp = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || request.headers.get("x-real-ip") || "127.0.0.1";
@@ -100,20 +100,23 @@ export async function POST(request: NextRequest) {
       const nextUser = demoResult.nextUser !== undefined ? demoResult.nextUser : (userId || "");
       const response = NextResponse.json({
         data: await getWorkspace(nextUser),
-        message: `${demoResult.message} (Preview Mode: connect Supabase in .env.local for permanent database persistence)`,
+        message: `${demoResult.message} (Preview Mode: set DATABASE_URL in .env.local for permanent PostgreSQL persistence)`,
         receiptId: demoResult.receiptId,
         receiptNo: demoResult.receiptNo,
         claimCode: demoResult.claimCode,
       });
       if (nextUser) {
-        const sessionToken = await createSession(nextUser);
-        response.cookies.set(SESSION_COOKIE_NAME, sessionToken, {
-          httpOnly: true,
-          sameSite: "lax",
-          path: "/",
-          maxAge: 86400 * 30,
-          secure: process.env.NODE_ENV === "production" && request.nextUrl.protocol === "https:",
-        });
+        // Only mint a preview session token when logging in/claiming into a profile, not on every POST.
+        if (nextUser !== userId) {
+          const sessionToken = await createSession(nextUser);
+          response.cookies.set(SESSION_COOKIE_NAME, sessionToken, {
+            httpOnly: true,
+            sameSite: "lax",
+            path: "/",
+            maxAge: 86400 * 30,
+            secure: process.env.NODE_ENV === "production" && request.nextUrl.protocol === "https:",
+          });
+        }
       } else {
         if (rawCookie) await destroySession(rawCookie);
         response.cookies.delete(SESSION_COOKIE_NAME);
@@ -443,7 +446,8 @@ export async function POST(request: NextRequest) {
         break;
       }
       case "addDonation": {
-        // Public visitors, members, volunteers, and executives can all donate
+        // Only signed-in unit collectors (admin, organizer, volunteer) can record donations and issue receipts
+        requireRole(["admin", "organizer", "volunteer"]);
         const donorName = text(body.donorName, "donor name", 150);
         const amount = number(body.amount, "Donation", 0.01);
         const phone = typeof body.donorPhone === "string" ? body.donorPhone.trim() : "";
@@ -456,7 +460,7 @@ export async function POST(request: NextRequest) {
           paymentMode: mode(body.paymentMode),
           transactionRef: body.transactionRef ? text(body.transactionRef, "reference", 100) : null,
           receiptNo: `${identity.receiptPrefix}-${new Date().getFullYear()}-${randomUUID().slice(0, 8).toUpperCase()}`,
-          receivedBy: user ? user.id : null,
+          receivedBy: user.id,
           idempotencyKey,
         }).returning();
         receiptId = donation.id;
@@ -584,20 +588,12 @@ export async function POST(request: NextRequest) {
       }).onConflictDoNothing();
     }
 
-    const response = NextResponse.json({ data: await getWorkspace(nextUser), message, receiptId, receiptNo });
-    if (nextUser) {
-      const sessionToken = await createSession(nextUser);
-      response.cookies.set(SESSION_COOKIE_NAME, sessionToken, {
-        httpOnly: true,
-        sameSite: "lax",
-        path: "/",
-        maxAge: 86400 * 30,
-        secure: process.env.NODE_ENV === "production" && request.nextUrl.protocol === "https:",
-      });
-    } else {
+    const isLoggingOut = body.action === "logout" || !nextUser;
+    const response = NextResponse.json({ data: await getWorkspace(isLoggingOut ? "" : nextUser), message, receiptId, receiptNo });
+    if (isLoggingOut) {
       if (rawCookie) await destroySession(rawCookie);
       response.cookies.delete(SESSION_COOKIE_NAME);
-      // Only clear Better Auth cookies on explicit logout (not on apply/donate where Google session should persist)
+      // Only clear Better Auth cookies on explicit logout (not on applyToJoin where Google session should persist)
       if (body.action === "logout") {
         response.cookies.delete("better-auth.session_token");
         response.cookies.delete("__Secure-better-auth.session_token");

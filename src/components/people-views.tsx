@@ -859,7 +859,7 @@ export function DonationsView({ data, open, pendingOffline = [] }: Props) {
           {canRecord ? (
             <Button icon={Plus} onClick={() => open("donation")}>{t("Record donation")}</Button>
           ) : (
-            <Button icon={HeartHandshake} onClick={() => open("donation")}>{t("Contribute to fund")}</Button>
+            <Button icon={HeartHandshake} onClick={() => open("unitSupport")}>{t("View Payment & Contact Details")}</Button>
           )}
         </PageHeading>
 
@@ -879,8 +879,8 @@ export function DonationsView({ data, open, pendingOffline = [] }: Props) {
                 {t("Record Public Contribution Now")}
               </Button>
             ) : (
-              <Button icon={HeartHandshake} onClick={() => open("donation")}>
-                {t("Contribute to Science Fund")}
+              <Button icon={HeartHandshake} onClick={() => open("unitSupport")}>
+                {t("View Payment & Contact Details")}
               </Button>
             )}
           </div>

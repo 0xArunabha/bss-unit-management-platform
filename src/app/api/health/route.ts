@@ -15,7 +15,7 @@ export async function GET() {
         database: "not_configured",
         message: production
           ? "DATABASE_URL is not set. The service is refusing requests."
-          : "Light of Science platform running in Preview Mode. Set DATABASE_URL in .env.local for persistent Supabase storage.",
+          : "Light of Science platform running in Preview Mode. Set DATABASE_URL in .env.local for persistent PostgreSQL storage.",
       },
       { status: production ? 503 : 200 }
     );
