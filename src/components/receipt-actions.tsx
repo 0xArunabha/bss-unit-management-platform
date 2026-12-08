@@ -108,7 +108,7 @@ export default function ReceiptActions({
       <button
         className="button button-primary"
         onClick={() => window.print()}
-        title={t("Print official receipt or save as PDF")}
+        title={t("Print or save as PDF")}
       >
         <Printer size={14} />
         {t("Print / PDF")}

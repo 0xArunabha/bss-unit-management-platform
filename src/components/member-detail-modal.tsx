@@ -54,14 +54,14 @@ export function MemberDetailModal({
                 isOverdue ? (
                   <span className="status-stamp-pending">
                     <CircleAlert size={11} />
-                    {t("FLAGGED INACTIVE")}
+                    {t("Inactive")}
                   </span>
                 ) : (member.unpaidMonths || 0) > 0 ? (
                   <Badge tone="yellow">{num(member.unpaidMonths || 0)} {t("mo pending")}</Badge>
                 ) : (
                   <span className="status-stamp-ok">
                     <Check size={11} />
-                    {t("UP TO DATE")}
+                    {t("Up to date")}
                   </span>
                 )
               )}
@@ -81,7 +81,7 @@ export function MemberDetailModal({
 
         <dl className="member-detail-grid">
           <div>
-            <dt>{t("PHONE")}</dt>
+            <dt>{t("Phone")}</dt>
             <dd className="mono">
               {member.phone ? (
                 <span className="inline-flex items-center gap-1.5">
@@ -91,7 +91,7 @@ export function MemberDetailModal({
             </dd>
           </div>
           <div>
-            <dt>{t("ENROLLED")}</dt>
+            <dt>{t("Joined")}</dt>
             <dd>
               <span className="inline-flex items-center gap-1.5">
                 <CalendarDays size={12} /> {fmtDate(member.createdAt, { day: "numeric", month: "short", year: "numeric" })}
@@ -99,13 +99,13 @@ export function MemberDetailModal({
             </dd>
           </div>
           <div>
-            <dt>{t("MONTHLY PLEDGE")}</dt>
+            <dt>{t("Monthly pledge")}</dt>
             <dd className="mono">
               {canViewFinancials ? t("{amount}/mo", { amount: money(member.monthlyPledge) }) : "—"}
             </dd>
           </div>
           <div>
-            <dt>{t("GOOGLE ACCOUNT")}</dt>
+            <dt>{t("Google account")}</dt>
             <dd>
               <span className="inline-flex items-center gap-1.5">
                 <ShieldCheck size={12} />
@@ -131,7 +131,7 @@ export function MemberDetailModal({
               icon={IdCard}
               onClick={() => open("idCard", { member, memberCode })}
             >
-              {t("View Official ID Card")}
+              {t("View ID card")}
             </Button>
           )}
           {isExecutive && (

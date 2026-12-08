@@ -123,10 +123,10 @@ export default async function ReceiptPage({
         <div className="receipt-divider double-rule" />
 
         <div className="public-receipt-label">
-          <span>{t("OFFICIAL DONATION ACKNOWLEDGEMENT SLIP")}</span>
+          <span>{t("DONATION RECEIPT")}</span>
           <span className="receipt-status-stamp">
             <CircleCheck size={14} />
-            {t("Verified & Entered in Ledger")}
+            {t("Recorded in the unit’s accounts")}
           </span>
         </div>
 
@@ -142,12 +142,12 @@ export default async function ReceiptPage({
 
         <h2>{t("Received from: {donorName}", { donorName: donation.donorName })}</h2>
         <p className="public-receipt-intro">
-          {t("Contribution acknowledged with heartfelt gratitude towards grassroots scientific temper, anti-superstition advocacy, and science education.")}
+          {t("Thank you for supporting science education and the fight against superstition.")}
         </p>
 
         <dl>
           <div>
-            <dt>{t("Official Receipt No.")}</dt>
+            <dt>{t("Receipt No.")}</dt>
             <dd className="mono font-bold text-rust">{donation.receiptNo}</dd>
           </div>
           <div>
@@ -155,7 +155,7 @@ export default async function ReceiptPage({
             <dd>{dateFormatted}</dd>
           </div>
           <div>
-            <dt>{t("Payment Instrument")}</dt>
+            <dt>{t("Payment method")}</dt>
             <dd className="uppercase font-semibold">
               {t(paymentMode)}
               {donation.transactionRef && <span className="block text-[length:max(10px,var(--fs-floor,0px))] text-muted font-mono mt-1">{t("Ref: {ref}", { ref: donation.transactionRef })}</span>}
@@ -166,7 +166,7 @@ export default async function ReceiptPage({
             <dd>{event?.title || t("General Science Outreach & Unit Fund")}</dd>
           </div>
           <div>
-            <dt>{t("Authorized Receiver")}</dt>
+            <dt>{t("Received by")}</dt>
             <dd>{collector?.fullName || t("Unit Executive / Treasurer")}</dd>
           </div>
         </dl>
@@ -193,9 +193,9 @@ export default async function ReceiptPage({
         </div>
 
         <div className="public-receipt-disclaimer">
-          <strong>{t("OFFICIAL CONTRIBUTION RECEIPT · BREAKTHROUGH SCIENCE SOCIETY · {unit}", { unit: upper(identity.unit) })}</strong>
+          <strong>{t("DONATION RECEIPT · BREAKTHROUGH SCIENCE SOCIETY · {unit}", { unit: upper(identity.unit) })}</strong>
           <p>
-            {t("This digital slip acknowledges a recorded entry in the Light of Science unit ledger. Headquarters: {headquarters}. Registered under {act}.", { headquarters: t(identity.headquarters), act: t(identity.act) })}
+            {t("This receipt confirms a payment recorded in the accounts of the Light of Science unit. Headquarters: {headquarters}. Registered under {act}.", { headquarters: t(identity.headquarters), act: t(identity.act) })}
           </p>
         </div>
       </article>
@@ -208,7 +208,7 @@ export default async function ReceiptPage({
       />
 
       <p className="public-receipt-footer">
-        {t("A transparent public ledger. Powered by grassroots solidarity.")}
+        {t("Every donation is recorded in the unit’s accounts.")}
       </p>
     </main>
     </I18nProvider>

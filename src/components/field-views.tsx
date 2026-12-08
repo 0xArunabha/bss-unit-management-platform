@@ -69,7 +69,7 @@ function CampaignHeroCard({
             <div className="campaign-meta-row">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className={`eyebrow ${isCompleted ? "text-[#2d6a4f]" : "text-rust"}`}>
-                  {isCompleted ? t("CONCLUDED CAMPAIGN") : t("ACTIVE CAMPAIGN")}
+                  {isCompleted ? t("Finished campaign") : t("Active campaign")}
                 </span>
                 <span className="campaign-meta-bullet text-ink-faint">·</span>
                 <span className="campaign-date-tag">
@@ -80,8 +80,8 @@ function CampaignHeroCard({
               <span className="campaign-volunteers-tag">
                 <Users size={12} />
                 {isCompleted
-                  ? t("{count} Mobilized Advocates", { count: campaign.volunteers })
-                  : t("{count} Active Advocates", { count: campaign.volunteers })}
+                  ? t("{count} volunteers", { count: campaign.volunteers })
+                  : t("{count} volunteers", { count: campaign.volunteers })}
               </span>
             </div>
 
@@ -133,36 +133,37 @@ function CampaignHeroCard({
                   >
                     <span>
                       {isExpanded
-                        ? t("Collapse Roadmap")
-                        : t("Inspect {count}-Phase Action Plan", { count: totalMilestones })}
+                        ? t("Hide plan")
+                        : t("Show the {count}-step plan", { count: totalMilestones })}
                     </span>
                     {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
                   </button>
-                  <span className="mono text-[10.5px] text-ink-mute">
-                    {t("Next Milestone: Municipal Deputation")}
+                  <span className="text-[12px] text-ink-mute">
+                    {t("Next step: deputation to the municipality")}
                   </span>
                 </div>
               )}
 
               {isExpanded && campaign.milestones && (
                 <div className="mt-3 space-y-2 pt-2 border-t border-rule-soft">
-                  {campaign.milestones.map((m) => (
+                  {campaign.milestones.map((m, i) => (
                     <div
                       key={m.id}
-                      className={`p-2.5 rounded border text-left text-xs ${
+                      style={{ animationDelay: `${i * 60}ms` }}
+                      className={`roadmap-step p-3 rounded border text-left ${
                         m.status === "completed"
-                          ? "bg-[#eef4e8] border-[#c8d9be] text-ink"
+                          ? "bg-paper-card border-[#ddd5c4] text-ink"
                           : m.status === "in_progress"
-                          ? "bg-[#fdf3ee] border-[#e8c0b0] text-ink"
-                          : "bg-paper-card border-rule-soft text-ink-mute opacity-80"
+                          ? "bg-[#eaf3ee] border-[#8fbfa4] text-ink"
+                          : "bg-transparent border-dashed border-[#cfc6b3] text-ink-mute"
                       }`}
                     >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="font-bold mono text-[10.5px]">
+                      <div className="flex items-start justify-between gap-2 mb-1">
+                        <span className="font-semibold text-[13px] min-w-0">
                           {t("PHASE 0{phase} · {title}", { phase: num(m.phase), title: m.title })}
                         </span>
                         <span
-                          className={`text-[8.5px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded mono ${
+                          className={`text-[11px] font-semibold whitespace-nowrap shrink-0 px-2 py-0.5 rounded-full ${
                             m.status === "completed"
                               ? "bg-olive text-paper-card"
                               : m.status === "in_progress"
@@ -173,9 +174,9 @@ function CampaignHeroCard({
                           {m.status === "completed" ? t("✓ Done") : m.status === "in_progress" ? t("● Active") : t("○ Planned")}
                         </span>
                       </div>
-                      <p className="text-[11px] text-ink-2 leading-relaxed">{t(m.description)}</p>
+                      <p className="text-[13px] text-ink-2 leading-relaxed">{t(m.description)}</p>
                       {m.completedDate && (
-                        <small className="text-[10px] text-ink-faint mono block mt-1">
+                        <small className="text-[12px] text-ink-faint block mt-1">
                           {t("Completed: {date}", { date: m.completedDate })}
                         </small>
                       )}
@@ -220,17 +221,17 @@ function CampaignHeroCard({
                       key={m.id}
                       className="p-2.5 rounded border border-[#c8d9be] bg-[#f4f7f2] text-left text-xs"
                     >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="font-bold mono text-[10.5px] text-[#1b4332]">
+                      <div className="flex items-start justify-between gap-2 mb-1">
+                        <span className="font-semibold text-[13px] min-w-0 text-[#1b4332]">
                           {t("PHASE 0{phase} · {title}", { phase: num(m.phase), title: m.title })}
                         </span>
-                        <span className="text-[8.5px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded mono bg-olive text-paper-card">
+                        <span className="text-[11px] font-semibold whitespace-nowrap shrink-0 px-2 py-0.5 rounded-full bg-olive text-paper-card">
                           {t("✓ Done")}
                         </span>
                       </div>
-                      <p className="text-[11px] text-ink-2 leading-relaxed">{t(m.description)}</p>
+                      <p className="text-[13px] text-ink-2 leading-relaxed">{t(m.description)}</p>
                       {m.completedDate && (
-                        <small className="text-[10px] text-ink-faint mono block mt-1">
+                        <small className="text-[12px] text-ink-faint block mt-1">
                           {t("Completed: {date}", { date: m.completedDate })}
                         </small>
                       )}
@@ -259,7 +260,7 @@ function CampaignHeroCard({
               type="button"
               className="campaign-share-ghost-btn"
               onClick={() => shareViaWhatsApp(formatEventBroadcast(campaign, locale))}
-              title={isCompleted ? t("Share Victory on WhatsApp") : t("Mobilize on WhatsApp")}
+              title={isCompleted ? t("Share Victory on WhatsApp") : t("Share on WhatsApp")}
               aria-label={t("Share on WhatsApp")}
             >
               <MessageCircle size={15} />
@@ -304,7 +305,7 @@ function SingleEventCard({
           <small>{fmtDate(date, { month: "short" }).toUpperCase()}</small>
           <strong>{num(date.getDate())}</strong>
         </span>
-        {isNear && <span className="event-urgent-tag">{t("HAPPENING IN <48H")}</span>}
+        {isNear && <span className="event-urgent-tag">{t("Within 48 hours")}</span>}
       </button>
 
       <div className="event-card-body">
@@ -325,7 +326,7 @@ function SingleEventCard({
 
         <div style={{ display: "flex", gap: "8px", marginTop: "12px" }}>
           <Button variant="secondary" onClick={() => open("event", event)} className="flex-1">
-            {isCampaignEvent(event) ? t("View campaign archive & report") : t("View programme briefing & field photos")}
+            {isCampaignEvent(event) ? t("View campaign archive & report") : t("View details and photos")}
             <ArrowUpRight size={15} />
           </Button>
           <button
@@ -379,9 +380,8 @@ export function CampaignsView({ data, open, initialTab }: Props & { initialTab?:
   return (
     <div className="view-enter">
       <PageHeading
-        eyebrow={t("GRASSROOTS ADVOCACY · UNIT CAMPAIGNS")}
-        title={t("Grassroots campaigns & civic movements.")}
-        description={t("Active environmental campaigns, municipal interventions, and citizen advocacy for {fullName}.", { fullName: t(identity.fullName) })}
+        title={t("Campaigns")}
+        description={t("Local problems we are working on, and what has been done so far.")}
       >
         {["admin", "organizer"].includes(userRole) && <Button icon={Plus} onClick={() => open("createEvent")}>{t("Create campaign")}</Button>}
       </PageHeading>
@@ -463,7 +463,7 @@ export function CampaignsView({ data, open, initialTab }: Props & { initialTab?:
               <p className="text-xs text-ink-mute max-w-md mx-auto mb-4 leading-relaxed">
                 {search
                   ? t("Try clearing your search term or searching by area name.")
-                  : t("New civic or environmental campaigns will be featured here.")}
+                  : t("New campaigns will show up here.")}
               </p>
               {search && (
                 <Button variant="secondary" onClick={() => setSearch("")}>
@@ -520,7 +520,7 @@ export function CampaignsView({ data, open, initialTab }: Props & { initialTab?:
               <p className="text-xs text-ink-mute max-w-md mx-auto mb-4 leading-relaxed">
                 {search
                   ? t("Try clearing your search term or exploring active campaigns.")
-                  : t("Concluded campaigns and past field programmes will appear here.")}
+                  : t("Finished campaigns will show up here.")}
               </p>
               {search && (
                 <Button variant="secondary" onClick={() => setSearch("")}>
@@ -535,7 +535,7 @@ export function CampaignsView({ data, open, initialTab }: Props & { initialTab?:
       <div className="info-strip">
         <HeartHandshake size={18} />
         <span>
-          {tx("<strong>Field coordination protocol:</strong> Unit volunteers arrive one hour before start time for demonstration safety checks, crowd boundaries, and peer procurement verification.")}
+          {tx("<strong>Volunteering?</strong> Please arrive an hour early to help set up.")}
         </span>
       </div>
     </div>
@@ -572,9 +572,8 @@ export function EventsView({ data, open, navigate }: Props) {
   return (
     <div className="view-enter">
       <PageHeading
-        eyebrow={t("SCIENCE OUTREACH · FIELD CALENDAR")}
-        title={t("Events calendar & outreach programmes.")}
-        description={t("Scheduled outreach programmes, demonstration workshops, and single-day rallies for {fullName}.", { fullName: t(identity.fullName) })}
+        title={t("Events")}
+        description={t("Science shows, workshops and rallies run by the unit.")}
       >
         {["admin", "organizer"].includes(userRole) && <Button icon={Plus} onClick={() => open("createEvent")}>{t("Create event")}</Button>}
       </PageHeading>
@@ -590,7 +589,7 @@ export function EventsView({ data, open, navigate }: Props) {
             aria-selected={tab === "upcoming"}
           >
             <CalendarDays size={15} />
-            <span>{t("Events calendar")}</span>
+            <span>{t("Upcoming")}</span>
             <span className="events-nav-count">{upcomingScheduled.length}</span>
           </button>
 
@@ -642,26 +641,18 @@ export function EventsView({ data, open, navigate }: Props) {
             </div>
           ) : (
             <div className="all-hands-card">
-              <div className="flex items-center gap-3 mb-2">
-                <span className="w-9 h-9 rounded-full bg-rust-tint text-rust flex items-center justify-center font-bold text-base shrink-0">
-                  <Flame size={18} />
-                </span>
-                <div>
-                  <span className="eyebrow text-rust text-[10px] block">{t("ACTIVE FIELD PRIORITY")}</span>
-                  <h4 className="text-base font-bold text-ink">{t("All Unit Capacity Mobilized for Mashkalaibari")}</h4>
-                </div>
-              </div>
-              <p className="text-xs text-ink-mute leading-relaxed max-w-xl mb-4">
-                {tx("Our Jalpaiguri unit is dedicating active volunteer and cadre capacity to the ongoing <strong>Clean Mashkalaibari Campaign</strong>. Single-day conventions and rallies resume following the technical deputation to Jalpaiguri Municipality.")}
+              <h4 className="text-base font-bold text-ink mb-1">{t("No events scheduled right now")}</h4>
+              <p className="text-sm text-ink-mute leading-relaxed max-w-xl mb-4">
+                {t("The unit is focused on the Clean Mashkalaibari campaign. Meetings and rallies will appear here once dates are fixed.")}
               </p>
               <div className="flex items-center gap-3 flex-wrap">
                 {activeCampaign && (
-                  <Button variant="primary" icon={ArrowUpRight} onClick={() => open("event", activeCampaign)}>
-                    {t("Open Mashkalaibari Campaign Action Plan")}
+                  <Button variant="primary" onClick={() => open("event", activeCampaign)}>
+                    {t("See the campaign")}
                   </Button>
                 )}
-                <Button variant="secondary" onClick={() => navigate("campaigns")}>
-                  {t("View Campaigns →")}
+                <Button variant="secondary" onClick={() => setTab("past")}>
+                  {t("Past events")}
                 </Button>
               </div>
             </div>
@@ -687,7 +678,7 @@ export function EventsView({ data, open, navigate }: Props) {
                 {search ? t('No past events matching "{search}"', { search }) : t("No past events recorded")}
               </h4>
               <p className="text-xs text-ink-mute max-w-md mx-auto mb-4 leading-relaxed">
-                {t("Concluded outreach workshops, telescope camps, and rallies will be catalogued here.")}
+                {t("Finished workshops, telescope camps and rallies will be listed here.")}
               </p>
             </section>
           )}
@@ -697,7 +688,7 @@ export function EventsView({ data, open, navigate }: Props) {
       <div className="info-strip">
         <HeartHandshake size={18} />
         <span>
-          {tx("<strong>Field coordination protocol:</strong> Unit volunteers arrive one hour before start time for demonstration safety checks, crowd boundaries, and peer procurement verification.")}
+          {tx("<strong>Volunteering?</strong> Please arrive an hour early to help set up.")}
         </span>
       </div>
     </div>
@@ -828,13 +819,12 @@ export function ProcurementView({
   return (
     <div className="view-enter">
       <PageHeading
-        eyebrow={t("MODULE C · REAL-TIME PROCUREMENT & DUAL-VERIFICATION CHECKLIST")}
-        title={t("Event Requisition Vouchers & Field Spend.")}
-        description={t("3-stage state machine: needed → purchased → verified. Out-of-pocket exact spend logging with peer-verification finality. Anti-collusion rule enforced.")}
+        title={t("Supplies for events.")}
+        description={t("Each item goes from needed to bought to checked. The buyer logs what they spent, and another volunteer checks the item.")}
       >
         {canWork && (
           <Button icon={Plus} onClick={() => open("procurement", { eventId: eventFilter !== "all" ? eventFilter : data.events[0]?.id })}>
-            {t("Add requisition item")}
+            {t("Add item")}
           </Button>
         )}
       </PageHeading>
@@ -843,23 +833,23 @@ export function ProcurementView({
         <div>
           <span className="summary-icon"><Package size={22} /></span>
           <div>
-            <small>{t("REQUISITION REGISTER")}</small>
+            <small>{t("Supplies list")}</small>
             <strong>
-              {t("{allItemsCount} vouchers", { allItemsCount: allItems.length })} <span>{t("across")} {eventFilter === "all" ? new Set(allItems.map((p) => p.eventId)).size : 1} {t("active programmes")}</span>
+              {t("{allItemsCount} items", { allItemsCount: allItems.length })} <span>{t("across")} {eventFilter === "all" ? new Set(allItems.map((p) => p.eventId)).size : 1} {t("active programmes")}</span>
             </strong>
           </div>
         </div>
         <div>
           <div>
-            <small>{t("ESTIMATED REFERENCE BUDGET")}</small>
+            <small>{t("Estimated cost")}</small>
             <strong className="mono">{money(estimate)}</strong>
           </div>
           <div>
-            <small>{t("EXACT OUT-OF-POCKET SPEND")}</small>
+            <small>{t("Amount spent")}</small>
             <strong className="mono text-rust">{money(spent)}</strong>
           </div>
           <div>
-            <small>{t("CLOSED VIA PEER VERIFICATION")}</small>
+            <small>{t("Checked by another volunteer")}</small>
             <strong className="green-text mono">
               {num(allItems.filter((p) => p.status === "verified").length)} <span>{t("/ {allItemsCount} complete", { allItemsCount: allItems.length })}</span>
             </strong>
@@ -875,7 +865,7 @@ export function ProcurementView({
               <option value={e.id} key={e.id}>{e.title}</option>
             ))}
           </Select>
-          <div className="tabs tabs-segmented" role="tablist" aria-label={t("Procurement voucher filter")}>
+          <div className="tabs tabs-segmented" role="tablist" aria-label={t("Filter supplies")}>
             <button
               type="button"
               role="tab"
@@ -883,7 +873,7 @@ export function ProcurementView({
               className={`tab-btn ${stageFilter === "all" ? "active" : ""}`}
               onClick={() => setStageFilter("all")}
             >
-              <span className="tab-label">{t("All vouchers")}</span>
+              <span className="tab-label">{t("All items")}</span>
               <span className="tab-count-badge">{num(allItems.length)}</span>
             </button>
             {urgentCount > 0 && (
@@ -920,7 +910,7 @@ export function ProcurementView({
             </button>
           </div>
         </div>
-        <SearchInput value={search} onChange={setSearch} placeholder={t("Search requisition item…")} />
+        <SearchInput value={search} onChange={setSearch} placeholder={t("Search items…")} />
       </div>
 
       <div className="procurement-board">
@@ -931,7 +921,7 @@ export function ProcurementView({
               <div className="board-column-heading">
                 <span className="board-status-dot" />
                 <h2>
-                  {status === "needed" ? t("Stage 1: Requisition Needed") : status === "purchased" ? t("Stage 2: Ready for Peer Check") : t("Stage 3: Peer Verified & Closed")}
+                  {status === "needed" ? t("Needed") : status === "purchased" ? t("Bought, waiting for a check") : t("Checked and closed")}
                 </h2>
                 <span className="board-count">{num(colItems.length)}</span>
                 {status === "needed" && canWork && (
@@ -948,8 +938,8 @@ export function ProcurementView({
                 {status === "needed"
                   ? t("Items posted with estimated reference budget. Volunteers may purchase out of pocket.")
                   : status === "purchased"
-                  ? t("Exact spend recorded. A peer volunteer must inspect the item at the venue.")
-                  : t("Verified physically at venue. Vouchers closed with finality (no bottleneck).")}
+                  ? t("Spending logged. Another volunteer needs to check the item at the venue.")
+                  : t("Checked in person at the venue. The item is closed.")}
               </p>
 
               <div className="board-cards">
@@ -970,9 +960,9 @@ export function ProcurementView({
                     {status === "verified" ? <CheckCheck size={25} /> : <Package size={25} />}
                     <p>
                       {status === "needed"
-                        ? t("No requisitions currently needed. Field kit ready!")
+                        ? t("Nothing is needed right now.")
                         : status === "purchased"
-                        ? t("No purchases pending peer verification.")
+                        ? t("No purchases waiting for a check.")
                         : t("Verified items will settle here.")}
                     </p>
                   </div>
@@ -986,7 +976,7 @@ export function ProcurementView({
       <div className="info-strip">
         <ShieldCheck size={19} />
         <span>
-          {tx("<strong>Anti-Collusion & Verification Finality Rule:</strong> Enforced database constraint <code>CHECK (verified_by != purchased_by)</code>. A volunteer cannot verify their own purchase. Peer verification alone marks procurement complete and closed—no multi-level administrative reimbursement approval bottleneck is required.")}
+          {tx("<strong>No self-checks:</strong> you can’t verify something you bought yourself. Once another volunteer checks it, the item is done. No other approval is needed.")}
         </span>
       </div>
     </div>
@@ -1034,7 +1024,7 @@ function ProcurementCard({
           </span>
         )}
         {isUrgent && item.status === "needed" && (
-          <span className="stamp-needed stamp-urgent">{t("URGENT <48H")}</span>
+          <span className="stamp-needed stamp-urgent">{t("Urgent")}</span>
         )}
       </div>
 
@@ -1051,12 +1041,12 @@ function ProcurementCard({
 
       <div className="procurement-costs">
         <div>
-          <small>{t("REFERENCE ESTIMATE")}</small>
+          <small>{t("Estimate")}</small>
           <strong className="mono">{money(item.estimatedCost)}</strong>
         </div>
         {item.actualCost !== null && (
           <div>
-            <small>{t("EXACT SPEND PAID")}</small>
+            <small>{t("Spent")}</small>
             <strong className="mono text-rust">{money(item.actualCost)}</strong>
           </div>
         )}
@@ -1081,7 +1071,7 @@ function ProcurementCard({
       {item.status === "needed" && creator && (
         <div className="procurement-person">
           <Avatar person={creator} size="small" />
-          <span>{tx("Requisitioned by <strong>{name}</strong>", { name: creator.fullName.split(" ")[0] })}</span>
+          <span>{tx("Requested by <strong>{name}</strong>", { name: creator.fullName.split(" ")[0] })}</span>
           <small>{relativeTime(item.createdAt, t)}</small>
         </div>
       )}
@@ -1132,17 +1122,17 @@ function ProcurementCard({
             <div className="peer-lock-notice">
               <ShieldAlert size={14} />
               <span>
-                {tx("<strong>Buyer self-verification blocked.</strong><br/>Rule: <code>verified_by ≠ purchased_by</code>. Awaiting peer at venue.")}
+                {tx("<strong>You bought this, so someone else has to check it.</strong><br/>Waiting for another volunteer at the venue.")}
               </span>
             </div>
           ) : queuedAction ? (
             <div className="peer-lock-notice">
               <CloudOff size={14} />
-              <span>{t("Purchase queued offline. Peer verification unlocks after sync.")}</span>
+              <span>{t("Purchase saved offline. It can be checked once you’re back online.")}</span>
             </div>
           ) : (
             <Button variant="secondary" className="full-width board-action" icon={ClipboardCheck} onClick={() => open("verify", item)}>
-              {t("Inspect & peer verify at venue")}
+              {t("Check at the venue")}
             </Button>
           )}
         </>
@@ -1150,7 +1140,7 @@ function ProcurementCard({
 
       {item.status === "verified" && verifier && (
         <div className="verified-closed-box">
-          <div className="stamp-verified">{t("PEER VERIFIED AT VENUE")}</div>
+          <div className="stamp-verified">{t("Checked at the venue")}</div>
           <div className="verified-byline">
             <Check size={12} />
             <span>
@@ -1177,9 +1167,8 @@ export function CircularsView({ data, open }: Props) {
   return (
     <div className="view-enter">
       <PageHeading
-        eyebrow={t("MODULE E · UNIT CIRCULARS & ADVOCACY")}
-        title={t("Official unit notice board.")}
-        description={t("Formal circulars, meeting agendas, and campaign resolutions published by {fullName}.", { fullName: t(identity.fullName) })}
+        title={t("Notices")}
+        description={t("Circulars, meeting agendas and campaign decisions from the unit.")}
       >
         {["admin", "organizer"].includes(userRole) && <Button icon={Plus} onClick={() => open("publishCircular")}>{t("Publish circular")}</Button>}
       </PageHeading>
@@ -1188,7 +1177,7 @@ export function CircularsView({ data, open }: Props) {
         <div className="info-strip mb-6">
           <Info size={18} />
           <span>
-            {t("Public Notice Board — showing published campaign field reports and pinned unit advisories. Sign in as a unit member to access internal meeting circulars.")}
+            {t("You are seeing public notices. Members can sign in to read internal ones.")}
           </span>
         </div>
       )}
@@ -1209,7 +1198,7 @@ export function CircularsView({ data, open }: Props) {
             </button>
           ))}
         </div>
-        <SearchInput placeholder={t("Search unit circulars and agendas…")} value={search} onChange={setSearch} />
+        <SearchInput placeholder={t("Search notices…")} value={search} onChange={setSearch} />
       </div>
 
       <div className="circulars-grid">
@@ -1225,7 +1214,7 @@ export function CircularsView({ data, open }: Props) {
                   <Megaphone size={13} />
                   {t(notice.category)}
                 </span>
-                {notice.pinned && <span className="stamp-verified stamp-needed">{t("PINNED")}</span>}
+                {notice.pinned && <span className="stamp-verified stamp-needed">{t("Pinned")}</span>}
               </div>
 
               <h2><button type="button" onClick={() => open("circular", notice)}>{notice.title}</button></h2>
@@ -1290,9 +1279,8 @@ export function ResourcesView({ open, data }: { open: OpenModal; data?: Workspac
   return (
     <div className="view-enter">
       <PageHeading
-        eyebrow={t("MODULE E · RESOURCE ARCHIVE & SCIENCE OUTREACH")}
-        title={t("Field Repertoire & Anti-Superstition Lab.")}
-        description={t("Curated repository of anti-superstition chemical demonstration scripts, convention presentation templates, and environmental campaign literature for {fullName}.", { fullName: t(identity.fullName) })}
+        title={t("Science resources")}
+        description={t("Demonstration scripts, talk slides and campaign material you can use.")}
       />
 
       {/* Editorial Hero Feature: Anti-Superstition Lab Spotlight & Constitutional Mandate */}
@@ -1302,19 +1290,19 @@ export function ResourcesView({ open, data }: { open: OpenModal; data?: Workspac
             <div className="lab-spotlight-image-wrap">
               <img
                 src="/images/field-reports/club-room-dhiman-session/session-dhiman-sarkar-1.jpg"
-                alt={t("Field Science Repertoire & Demonstration Planning Session")}
+                alt={t("Demonstration planning session in the club room")}
                 onError={(e) => {
                   e.currentTarget.src = "/images/science-march.jpg";
                 }}
               />
               <span className="lab-spotlight-badge">
                 <Sparkles size={11} />
-                {t("DEMO LAB SPOTLIGHT")}
+                {t("Featured demonstration")}
               </span>
             </div>
             <div className="lab-spotlight-caption">
               <strong>{t("Miracle-Busting Field Lab")}</strong>
-              <p>{t("Chemical protocols & live science demonstrations curated for North Bengal schools & public rallies.")}</p>
+              <p>{t("Chemistry demonstrations for schools and public events in North Bengal.")}</p>
             </div>
             <button
               type="button"
@@ -1337,11 +1325,11 @@ export function ResourcesView({ open, data }: { open: OpenModal; data?: Workspac
             <div className="manifesto-eyebrow">
               <span className="bengali-mark text-rust mr-2">{identity.bengali}</span>
               <span>{t("CONSTITUTION OF INDIA · ARTICLE 51A(h)")}</span>
-              <span className="manifesto-duty-pill">{t("FUNDAMENTAL DUTY")}</span>
+              <span className="manifesto-duty-pill">{t("Fundamental duty")}</span>
             </div>
             <h2>{t("“To develop the scientific temper, humanism and the spirit of inquiry and reform.”")}</h2>
             <p className="manifesto-lead">
-              {t("Our Jalpaiguri unit equips teachers, student cadres, and citizens with reproducible laboratory evidence to systematically debunk godmen miracles, superstitious dogmas, and occult exploitation.")}
+              {t("We show teachers, students and anyone curious how to repeat the experiments that expose fake miracles.")}
             </p>
 
             <div className="manifesto-lab-grid">
@@ -1350,7 +1338,7 @@ export function ResourcesView({ open, data }: { open: OpenModal; data?: Workspac
                   <FlaskConical size={16} />
                 </span>
                 <div>
-                  <strong>{t("6 Lab Protocols")}</strong>
+                  <strong>{t("6 demonstrations")}</strong>
                   <small>{t("Reagents & step-by-step scripts")}</small>
                 </div>
               </div>
@@ -1360,7 +1348,7 @@ export function ResourcesView({ open, data }: { open: OpenModal; data?: Workspac
                 </span>
                 <div>
                   <strong>{t("Safety Verified")}</strong>
-                  <small>{t("Non-toxic cadre safety rules")}</small>
+                  <small>{t("Safe, non-toxic materials")}</small>
                 </div>
               </div>
               <div className="manifesto-stat-card">
@@ -1426,7 +1414,7 @@ export function ResourcesView({ open, data }: { open: OpenModal; data?: Workspac
             </button>
           ))}
         </div>
-        <SearchInput value={search} onChange={setSearch} placeholder={t("Search demonstration protocols or toolkits…")} />
+        <SearchInput value={search} onChange={setSearch} placeholder={t("Search resources…")} />
       </div>
 
       {/* Section 1: Anti-Superstition Demonstration Lab (Interactive Protocols) */}
@@ -1435,7 +1423,7 @@ export function ResourcesView({ open, data }: { open: OpenModal; data?: Workspac
           <div className="section-label-bar">
             <h3>
               <FlaskConical size={18} className="text-rust" />
-              {t("Anti-Superstition Demonstration Lab — Chemical & Physical Protocols")}
+              {t("Demonstrations against superstition")}
             </h3>
             <span className="mono text-[length:max(10px,var(--fs-floor,0px))] text-muted">{t("Busting Godmen Tricks with Laboratory Evidence")}</span>
           </div>
@@ -1453,7 +1441,7 @@ export function ResourcesView({ open, data }: { open: OpenModal; data?: Workspac
                       onClick={() => setExpandedProtocol(isExpanded ? null : r.id)}
                     >
                       <span className="protocol-title-group">
-                        <span className="stamp-verified stamp-needed text-[length:max(7px,var(--fs-floor,0px))]">{t("EXPOSING FRAUD")}</span>
+                        <span className="stamp-verified stamp-needed text-[length:max(7px,var(--fs-floor,0px))]">{t("Exposes a trick")}</span>
                         <span className="protocol-title-text">{r.title}</span>
                         <span className="protocol-desc-text">{r.description}</span>
                       </span>
@@ -1470,14 +1458,14 @@ export function ResourcesView({ open, data }: { open: OpenModal; data?: Workspac
                     <div className="protocol-card-body">
                       {r.keyQuestion && (
                         <div className="protocol-key-q">
-                          <strong>{t("INQUIRY PROMPT:")}</strong> <span>{r.keyQuestion}</span>
+                          <strong>{t("Ask the audience:")}</strong> <span>{r.keyQuestion}</span>
                         </div>
                       )}
 
                       <div className="protocol-reagents-grid">
                         {r.materials && (
                           <div className="reagents-checklist">
-                            <h5>{t("REAGENTS & PROPS")}</h5>
+                            <h5>{t("What you need")}</h5>
                             <ul>
                               {r.materials.map((m, i) => (
                                 <li key={i}><Check size={12} />{m}</li>
@@ -1487,7 +1475,7 @@ export function ResourcesView({ open, data }: { open: OpenModal; data?: Workspac
                         )}
                         {r.safetyNotes && (
                           <div className="safety-protocols-box">
-                            <h5><ShieldAlert size={14} /> {t("FIELD SAFETY PROTOCOL")}</h5>
+                            <h5><ShieldAlert size={14} /> {t("Safety steps")}</h5>
                             <ul>
                               {r.safetyNotes.map((s, i) => (
                                 <li key={i}>{s}</li>
@@ -1555,9 +1543,9 @@ export function ResourcesView({ open, data }: { open: OpenModal; data?: Workspac
       <div className="resource-attribution mt-8">
         <Info size={14} />
         <p>
-          {t("Working demonstration protocols and field guides are curated for Light of Science, Jalpaiguri Unit. Official photographs and conference poster: Breakthrough Science Society.")}
+          {t("Demonstration guides prepared by Light of Science, Jalpaiguri Unit. Photos and conference poster: Breakthrough Science Society.")}
           <a href="https://breakthroughindia.org/" target="_blank" rel="noreferrer">
-            {t("Official All-India Portal")} <ExternalLink size={11} />
+            {t("All-India website")} <ExternalLink size={11} />
           </a>
         </p>
       </div>
@@ -1643,7 +1631,6 @@ export function SettingsView({
   return (
     <div className="view-enter">
       <PageHeading
-        eyebrow={t("CONFIGURATION & CADRE PREFERENCES")}
         title={t("Unit workspace settings.")}
         description={`${t(identity.organisation)} · ${t(identity.unit)}, ${t(identity.state)}.`}
       />
@@ -1665,7 +1652,7 @@ export function SettingsView({
           <div className="settings-auth-block">
             <h3><ShieldCheck size={17} /> {t("Authentication & Security")}</h3>
             <p className="settings-help-text">
-              {t("Your member account is secured with Google OAuth 2.0. PIN authentication has been deprecated and permanently retired.")}
+              {t("You sign in with your Google account. PINs are no longer used.")}
             </p>
 
             <div className="linked-google-card">
@@ -1687,7 +1674,7 @@ export function SettingsView({
             <div className="security-notice-callout">
               <KeyRound size={15} />
               <span>
-                {tx("<strong>Zero-PIN Security:</strong> Member accounts are bound to Google credentials. If a Google account is lost or changed, an executive can unlink and issue a single-use Crockford invite code in person.")}
+                {tx("<strong>Lost access to your Google account?</strong> A unit executive can unlink it and give you a one-time invite code in person.")}
               </span>
             </div>
 
@@ -1706,11 +1693,11 @@ export function SettingsView({
         </section>
 
         <section className="panel settings-panel">
-          <h2><Bell size={18} />{t("Real-time notification engine (PWA & Push)")}</h2>
+          <h2><Bell size={18} />{t("Notifications")}</h2>
           <div className="setting-row">
             <div>
               <strong>{t("In-app activity stream")}</strong>
-              <p>{t("Real-time audit log of dues collections, exact spend logs, peer verifications, and public donations.")}</p>
+              <p>{t("A running record of dues, purchases, checks and donations.")}</p>
             </div>
             <Badge tone="green">{t("Always on")}</Badge>
           </div>
@@ -1718,7 +1705,7 @@ export function SettingsView({
           <div className="setting-row">
             <div>
               <strong>{t("Browser Web Push API")}</strong>
-              <p>{t("VAPID service worker background alerts for urgent procurements (<48h) and dues receipts.")}</p>
+              <p>{t("Alerts for urgent supplies (needed within 48 hours) and dues receipts.")}</p>
             </div>
             <Button variant="secondary" icon={pushEnabled ? Check : Bell} onClick={enablePush} disabled={pushEnabled}>
               {pushEnabled ? t("Push enabled") : t("Enable Web Push")}
@@ -1806,14 +1793,14 @@ export function SettingsView({
           <div className="unit-detail-row"><span>{t("Headquarters")}</span><strong>{t(identity.headquarters)}</strong></div>
           <div className="unit-detail-row"><span>{t("Baseline Monthly Dues")}</span><strong className="mono">{t("₹20 / month (No upper cap)")}</strong></div>
           <a href="https://breakthroughindia.org/" className="arrow-link mt-4" target="_blank" rel="noreferrer">
-            {t("Official Breakthrough Science Society Portal")} <ArrowUpRight size={15} />
+            {t("Breakthrough Science Society website")} <ArrowUpRight size={15} />
           </a>
         </section>
 
         <section className="panel settings-panel">
           <h2><Smartphone size={18} />{t("Progressive Web App (PWA) field install")}</h2>
           <p className="install-description">
-            {t("Add Light of Science to your Android or desktop home screen for offline field readiness. Service workers cache critical unit resources, and the offline fallback guarantees no out-of-sync phantom writes.")}
+            {t("Add the app to your phone or desktop home screen. It keeps working offline and syncs when you reconnect.")}
           </p>
           <Button variant="secondary" icon={Download} onClick={installApp}>
             {t("Install PWA on device")}

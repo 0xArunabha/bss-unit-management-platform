@@ -2,8 +2,9 @@
 
 import { identity } from "@/lib/identity";
 import { authClient } from "@/lib/auth-client";
-import { ArrowDownLeft, ArrowRight, ArrowUpRight, Atom, Bell, BookOpen, CalendarDays, Check, CheckCheck, ChevronDown, ChevronsUpDown, CircleCheck, CircleHelp, ClipboardList, CloudLightning, Command, ExternalLink, Flame, HeartHandshake, IdCard, KeyRound, LayoutDashboard, LogIn, LogOut, MapPin, Megaphone, Menu, Package, RefreshCw, Search, Settings, User, Users, Wallet, WifiOff, X, type LucideIcon } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type TouchEvent as ReactTouchEvent } from "react";
+import { ArrowDownLeft, ArrowRight, ArrowUpRight, Bell, BookOpen, CalendarDays, Check, CheckCheck, ChevronDown, ChevronsUpDown, CircleCheck, CircleHelp, ClipboardList, CloudLightning, Command, ExternalLink, Flame, HeartHandshake, IdCard, KeyRound, LayoutDashboard, LogIn, LogOut, MapPin, Megaphone, Menu, Package, RefreshCw, Search, Settings, User, Users, Wallet, WifiOff, X, type LucideIcon } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent, type TouchEvent as ReactTouchEvent } from "react";
+import { flushSync } from "react-dom";
 import { type WorkspaceData, type View, type ActionResult, type Role } from "@/lib/types";
 import { enqueueOfflineAction, getPendingOfflineActions, subscribeOfflineQueueItems, syncOfflineQueue, type QueuedAction } from "@/lib/offline-queue";
 import { Avatar, Badge, Button, Modal, ModalExiting, relativeTime, useModalExit } from "@/components/ui";
@@ -32,6 +33,9 @@ const VALID_VIEWS: readonly View[] = [
   "resources",
   "settings",
 ];
+
+// Counts navigations, so an update from a skipped view transition can tell a newer one has started.
+let navSeq = 0;
 
 function workspaceFingerprint(ws: WorkspaceData): string {
   return [
@@ -153,9 +157,9 @@ function WorkspaceInner({
     dues: t("Membership dues"),
     donations: t("Donations"),
     campaigns: t("Campaigns"),
-    events: t("Events calendar"),
-    procurement: t("Procurement"),
-    circulars: t("Circulars & notices"),
+    events: t("Events"),
+    procurement: t("Supplies"),
+    circulars: t("Notices"),
     resources: t("Science resources"),
     settings: t("Unit settings"),
   };
@@ -184,28 +188,28 @@ function WorkspaceInner({
     ? [
         { view: "overview", label: t("Overview"), icon: LayoutDashboard },
         { view: "campaigns", label: t("Campaigns"), icon: Flame },
-        { view: "events", label: t("Events calendar"), icon: CalendarDays },
+        { view: "events", label: t("Events"), icon: CalendarDays },
       ]
     : userRole === "member"
     ? [
         { view: "overview", label: t("Overview"), icon: LayoutDashboard },
         { view: "campaigns", label: t("Campaigns"), icon: Flame },
-        { view: "events", label: t("Events calendar"), icon: CalendarDays },
+        { view: "events", label: t("Events"), icon: CalendarDays },
         { view: "members", label: t("Members"), icon: Users },
         { view: "dues", label: t("Membership dues"), icon: Wallet },
       ]
     : [
         { view: "overview", label: t("Overview"), icon: LayoutDashboard },
         { view: "campaigns", label: t("Campaigns"), icon: Flame },
-        { view: "events", label: t("Events calendar"), icon: CalendarDays },
+        { view: "events", label: t("Events"), icon: CalendarDays },
         { view: "members", label: t("Members"), icon: Users },
         { view: "dues", label: t("Membership dues"), icon: Wallet },
         { view: "donations", label: t("Donations"), icon: HeartHandshake },
-        { view: "procurement", label: t("Procurement"), icon: ClipboardList },
+        { view: "procurement", label: t("Supplies"), icon: ClipboardList },
       ];
 
   const knowledgeItems: { view: View; label: string; icon: LucideIcon }[] = [
-    { view: "circulars", label: t("Circulars & notices"), icon: Megaphone },
+    { view: "circulars", label: t("Notices"), icon: Megaphone },
     { view: "resources", label: t("Science resources"), icon: BookOpen },
   ];
   const needed = data.procurements.filter((p) => p.status === "needed").length;
@@ -215,8 +219,8 @@ function WorkspaceInner({
     dues: t("Dues"),
     procurement: t("Procure"),
     campaigns: t("Campaigns"),
-    events: t("Calendar"),
-    circulars: t("Circulars"),
+    events: t("Events"),
+    circulars: t("Notices"),
     resources: t("Resources"),
     settings: t("Settings"),
   };
@@ -241,9 +245,9 @@ function WorkspaceInner({
       dues: t("Membership Dues"),
       donations: t("Donations Register"),
       campaigns: t("Campaigns"),
-      events: t("Events calendar"),
-      procurement: t("Procurement Board"),
-      circulars: t("Unit Circulars"),
+      events: t("Events"),
+      procurement: t("Supplies"),
+      circulars: t("Notices"),
       resources: t("Field Resources"),
       settings: t("Unit Settings"),
     };
@@ -325,6 +329,9 @@ function WorkspaceInner({
 
   const navigate = useCallback((target: View, eventId?: string, subFilter?: string) => {
     hapticTap(8);
+    // A newer navigation skips a pending view transition, but the browser still runs the skipped
+    // update afterwards; the sequence number keeps that late update from undoing the newer one.
+    const seq = ++navSeq;
     let resolvedTarget = target;
     if (isGuest && !["overview", "campaigns", "events", "circulars", "resources"].includes(target)) {
       resolvedTarget = "overview";
@@ -333,6 +340,7 @@ function WorkspaceInner({
       resolvedTarget = "overview";
     }
     const update = () => {
+      if (seq !== navSeq) return;
       setView(resolvedTarget); setSidebarOpen(false); setPopover(null); setSearchOpen(false);
       if (resolvedTarget === "campaigns") {
         setCampaignTab(subFilter === "archive" ? "archive" : "active");
@@ -354,7 +362,8 @@ function WorkspaceInner({
     // On mobile screens or touch devices, bypass View Transitions snapshot freezing for 0ms instant tab response
     const isMobile = typeof window !== "undefined" && (window.innerWidth <= 768 || window.matchMedia("(pointer: coarse)").matches);
     if (!isMobile && typeof document !== "undefined" && "startViewTransition" in document) {
-      (document as unknown as { startViewTransition: (fn: () => void) => void }).startViewTransition(update);
+      // flushSync so the transition captures the new view, not the old one twice.
+      (document as unknown as { startViewTransition: (fn: () => void) => { ready: Promise<void> } }).startViewTransition(() => flushSync(update)).ready.catch(() => {});
     } else {
       update();
     }
@@ -502,12 +511,26 @@ function WorkspaceInner({
   };
   const showReminder = duesReminderPref && (user?.unpaidMonths || 0) > 0;
   const activeCampaignsCount = data.events.filter(isCampaignEvent).filter((e) => e.isOngoing !== false).length;
+  const mobileBottomViews: View[] = isGuest
+    ? ["overview", "campaigns", "events", "resources"]
+    : userRole === "member"
+    ? ["overview", "dues", "campaigns", "events"]
+    : ["overview", "dues", "procurement", "campaigns"];
+  const viewHref = (target: View) => (target === "overview" ? "/" : `/?view=${target}`);
+  // Real links, so views can be opened in a new tab or shared; plain clicks stay in-app.
+  const followLink = (e: ReactMouseEvent, target: View) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    navigate(target);
+  };
+
   const renderNavItem = (item: { view: View; label: string; icon: LucideIcon }) => (
-    <button
+    <a
       key={item.view}
-      className={`nav-item ${view === item.view ? "nav-item-active" : ""}`}
+      href={viewHref(item.view)}
+      className={`nav-item ${view === item.view ? "nav-item-active" : ""}${mobileBottomViews.includes(item.view) ? " in-bottom-nav" : ""}`}
       aria-current={view === item.view ? "page" : undefined}
-      onClick={() => navigate(item.view)}
+      onClick={(e) => followLink(e, item.view)}
     >
       <item.icon size={18} strokeWidth={1.65} />
       <span>{item.label}</span>
@@ -517,7 +540,7 @@ function WorkspaceInner({
       {item.view === "procurement" && needed > 0 && <span className="nav-count">{num(needed)}</span>}
       {item.view === "members" && <span className="nav-count">{num(data.profiles.length)}</span>}
       {item.view === "circulars" && <span className="nav-new-dot" />}
-    </button>
+    </a>
   );
 
   if (!isAuthorized && showLogin) {
@@ -588,18 +611,18 @@ function WorkspaceInner({
         </div>
       </div>
       <nav className="sidebar-nav" aria-label={t("Main navigation")}>
-        <div className="nav-group-label">{t("WORKSPACE")}</div>
+        <div className="nav-group-label">{t("Unit")}</div>
         {navItems.map(renderNavItem)}
-        <div className="nav-group-label knowledge-label">{t("KNOWLEDGE & OUTREACH")}</div>
+        <div className="nav-group-label knowledge-label">{t("Read")}</div>
         {knowledgeItems.map(renderNavItem)}
         {!isGuest && <div className="nav-settings">{renderNavItem({ view: "settings", label: t("Unit settings"), icon: Settings })}</div>}
       </nav>
       <div className="sidebar-bottom">
-        <div className="sidebar-mission">
-          <Atom size={25} strokeWidth={1.2} />
-          <p>{t("Built on curiosity.")}<br /><strong>{t("Powered by people.")}</strong></p>
-          <span>{t("Taking science to Jalpaiguri, together.")}</span>
+        <div className="drawer-lang" role="group" aria-label={t("Language")}>
+          <button type="button" className={locale === "en" ? "is-active" : ""} aria-pressed={locale === "en"} onClick={() => setLocale("en")}>English</button>
+          <button type="button" className={locale === "bn" ? "is-active" : ""} aria-pressed={locale === "bn"} onClick={() => setLocale("bn")}>বাংলা</button>
         </div>
+        {!isGuest && (
         <div className="sidebar-connection">
           <span className={`tiny-dot ${online ? "green" : "orange"}`} />
           {online ? (offlineCount > 0 ? t("{count} to sync", { count: offlineCount }) : t("Workspace online")) : t("Field offline queue")}
@@ -609,24 +632,25 @@ function WorkspaceInner({
             <span className="sidebar-version-pill" title={t("Release: {releaseName} · Build {build}", { releaseName: t(identity.releaseName), build: identity.build })}>v{identity.version}</span>
           )}
         </div>
-        <div className="sidebar-account-wrap" data-popover>
+        )}
+        <div className={`sidebar-account-wrap${isGuest ? " is-guest" : ""}`} data-popover>
           <button
             className={`sidebar-account ${popover === "sidebarAccount" ? "sidebar-account-active" : ""}`}
             onClick={isGuest ? () => setShowLogin(true) : () => setPopover(popover === "sidebarAccount" ? null : "sidebarAccount")}
-            title={isGuest ? t("Public Access · Click to Sign In") : t("Account menu")}
+            title={isGuest ? t("Member sign in") : t("Account menu")}
             aria-expanded={popover === "sidebarAccount"}
             type="button"
           >
             <Avatar person={user} />
             <span>
               <strong>{user.fullName}</strong>
-              <small>{isGuest ? t("Public Access · Click to Sign In") : (user.role === "admin" ? t("Unit Executive") : roleName(user.role))}</small>
+              <small>{isGuest ? t("Member sign in") : (user.role === "admin" ? t("Unit Executive") : roleName(user.role))}</small>
             </span>
             {isGuest ? <LogIn size={15} /> : <ChevronsUpDown size={15} />}
           </button>
           {!isGuest && popover === "sidebarAccount" && (
             <div className="small-menu sidebar-account-menu">
-              <span className="menu-eyebrow">{t("LOGGED IN AS")}</span>
+              <span className="menu-eyebrow">{t("Signed in as")}</span>
               <strong>{user.fullName}</strong>
               <small>{user.role === "admin" ? t("Unit executive") : roleName(user.role)} · {t(identity.unit)}</small>
               <div className="account-version-note">
@@ -684,12 +708,12 @@ function WorkspaceInner({
       </div>
     </aside>
     <div className="main-shell">
-      {isGuest && view !== "overview" && (
+      {isGuest && view !== "overview" && view !== "campaigns" && (
         <div className="guest-banner">
           <div className="guest-banner-lead">
-            <span className="guest-banner-badge">{t("🚨 ACTIVE CIVIC CAMPAIGN")}</span>
+            <span className="guest-banner-badge">{t("Campaign")}</span>
             <span className="guest-banner-text">
-              {tx("<strong>Clean Mashkalaibari:</strong> Ending toxic crematorium furnace smoke & river dumping (Phase 2 · 20% Reached)")}
+              {tx("<strong>Clean Mashkalaibari:</strong> stop the crematorium smoke and river dumping.")}
             </span>
           </div>
           <div className="guest-banner-actions">
@@ -702,7 +726,7 @@ function WorkspaceInner({
               }}
               className="guest-banner-cta"
             >
-              {t("View Campaign Action Plan →")}
+              {t("See the plan")}
             </button>
           </div>
         </div>
@@ -713,7 +737,6 @@ function WorkspaceInner({
           <span className="breadcrumb-current mobile-only-title">{shortLabels[view] ?? labels[view]}</span>
         </div>
         <div className="topbar-right">
-          {/* Language Switcher */}
           <div className="lang-toggle-wrap" title="Switch language / ভাষা পরিবর্তন">
             <button
               type="button"
@@ -744,6 +767,7 @@ function WorkspaceInner({
             <button
               type="button"
               className="topbar-login-btn"
+              aria-label={t("Member Login")}
               onClick={() => setShowLogin(true)}
             >
               <LogIn size={14} strokeWidth={2} />
@@ -757,8 +781,8 @@ function WorkspaceInner({
                   <div className="notifications-popover print-tech-slip">
                     <div className="notification-heading">
                       <div>
-                        <h2>{t("Cadre Alerts & Activity")}</h2>
-                        <p>{t(identity.fullName)} · {t("Real-time dispatch")}</p>
+                        <h2>{t("Notifications")}</h2>
+                        <p>{t(identity.fullName)} · {t("Latest updates")}</p>
                       </div>
                       <button className="icon-button" aria-label={t("Mark all notifications as read")} title={t("Mark all as read")} onClick={markRead}><CheckCheck size={18} /></button>
                     </div>
@@ -792,7 +816,7 @@ function WorkspaceInner({
                 <button className="topbar-avatar" onClick={() => setPopover(popover === "account" ? null : "account")} aria-label={t("Open profile menu")}><Avatar person={user} size="small" /><ChevronDown size={12} /></button>
                 {popover === "account" && (
                   <div className="small-menu account-menu">
-                    <span className="menu-eyebrow">{isGuest ? t("GUEST VISITOR") : (t("LOGGED IN AS"))}</span>
+                    <span className="menu-eyebrow">{isGuest ? t("Visitor") : (t("Signed in as"))}</span>
                     <strong>{user.fullName}</strong>
                     <small>{user.role === "admin" ? t("Unit executive") : roleName(user.role)} · {t(identity.unit)}</small>
                     <div className="account-version-note"><span>{t("App Release")}</span><strong>v{identity.version}</strong></div>
@@ -842,7 +866,7 @@ function WorkspaceInner({
       {!online && (
         <div className="offline-banner">
           <WifiOff size={15} />
-          <span>{tx("<strong>You’re offline in the field.</strong> Field queue active: dues, procurements, and donations are saved locally in IndexedDB and will auto-sync when network returns.")}</span>
+          <span>{tx("<strong>You’re offline.</strong> Dues, purchases and donations you enter are saved on this device and will sync when you’re back online.")}</span>
           {offlineCount > 0 && (
             <button
               type="button"
@@ -897,20 +921,15 @@ function WorkspaceInner({
       <nav className="mobile-bottom-nav" aria-label={t("Mobile navigation")}>
         {(() => {
           const allNavItems = [...navItems, ...knowledgeItems];
-          const mobileBottomViews: View[] = isGuest
-            ? ["overview", "campaigns", "events", "resources"]
-            : userRole === "member"
-            ? ["overview", "dues", "campaigns", "events"]
-            : ["overview", "dues", "procurement", "campaigns"];
           const mobileNavItems = mobileBottomViews
             .map((v) => allNavItems.find((item) => item.view === v))
             .filter((item): item is (typeof allNavItems)[number] => Boolean(item));
           return mobileNavItems.map((item) => (
-            <button
-              type="button"
+            <a
               key={item.view}
+              href={viewHref(item.view)}
               className={`bottom-nav-item ${view === item.view ? "bottom-nav-active" : ""}`}
-              onClick={() => navigate(item.view)}
+              onClick={(e) => followLink(e, item.view)}
               aria-label={item.label}
               aria-current={view === item.view ? "page" : undefined}
             >
@@ -918,7 +937,7 @@ function WorkspaceInner({
               <span>{shortLabels[item.view] ?? item.label}</span>
               {item.view === "dues" && (user?.unpaidMonths || 0) > 0 && <span className="bottom-nav-dot" />}
               {item.view === "procurement" && needed > 0 && <span className="bottom-nav-badge">{num(needed)}</span>}
-            </button>
+            </a>
           ));
         })()}
         <button
@@ -984,14 +1003,14 @@ function GlobalSearch({
   const currentUserRole = data.currentUserRole || data.profiles.find((p) => p.id === data.currentUserId)?.role || (isGuest ? "guest" : "member");
   const directions: { view: View; label: string; icon: LucideIcon }[] = [
     ...(isGuest
-      ? [{ view: "circulars" as View, label: t("Circulars & notices"), icon: Megaphone }]
-      : [{ view: "dues" as View, label: t("Membership dues & treasury"), icon: Wallet }]),
+      ? [{ view: "circulars" as View, label: t("Notices"), icon: Megaphone }]
+      : [{ view: "dues" as View, label: t("Membership dues"), icon: Wallet }]),
     ...(!isGuest && currentUserRole !== "member"
-      ? [{ view: "procurement" as View, label: t("Event procurement checklist"), icon: ClipboardList }]
+      ? [{ view: "procurement" as View, label: t("Supplies"), icon: ClipboardList }]
       : []),
     { view: "campaigns" as View, label: t("Campaigns"), icon: Flame },
     { view: "resources" as View, label: t("Science resource archive"), icon: BookOpen },
   ];
-  return <ModalExiting value={exiting}><Modal title={t("Find your way around the unit.")} subtitle={t("Members, events, checklist items, and circulars.")} onClose={close} wide><div className="global-search-field"><Search size={21} /><input placeholder={t("Start with a name, an event, or an idea…")} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={t("Search workspace")} /><kbd>ESC</kbd></div><div className="global-search-results">{!q ? <div className="search-suggestions"><span className="eyebrow">{t("QUICK DIRECTIONS")}</span>{directions.map((item) => <button type="button" key={item.view} onClick={() => choose(() => navigate(item.view))}><item.icon size={17} /><span>{item.label}</span><ArrowUpRight size={15} /></button>)}</div> : !hasResults ? <div className="search-no-results"><Search size={27} /><h3>{t("No results for “{query}”", { query })}</h3><p>{t("Try a member’s name, “science”, or a checklist item.")}</p></div> : <>{people.length > 0 && <div className="search-result-group"><span>{t("MEMBERS")}</span>{people.map((p) => <button type="button" key={p.id} onClick={() => choose(() => { if (data.profiles.find((m) => m.id === data.currentUserId)?.role !== "member") open("dues", { memberId: p.id }); else navigate("members"); })}><Avatar person={p} size="small" /><span><strong>{p.fullName}</strong><small>{roleName(p.role)} · {t(identity.unit)}</small></span><ArrowUpRight size={14} /></button>)}</div>}{events.length > 0 && <div className="search-result-group"><span>{t("EVENTS")}</span>{events.map((e) => <button type="button" key={e.id} onClick={() => choose(() => open("event", e))}><CalendarDays size={18} /><span><strong>{e.title}</strong><small>{e.location}</small></span><ArrowUpRight size={14} /></button>)}</div>}{items.length > 0 && <div className="search-result-group"><span>{t("PROCUREMENT")}</span>{items.map((p) => <button type="button" key={p.id} onClick={() => choose(() => navigate("procurement", p.eventId))}><Package size={18} /><span><strong>{p.itemName}</strong><small>{p.quantity} · {t(p.status)}</small></span><ArrowUpRight size={14} /></button>)}</div>}{circulars.length > 0 && <div className="search-result-group"><span>{t("NOTICE BOARD")}</span>{circulars.map((c) => <button type="button" key={c.id} onClick={() => choose(() => open("circular", c))}><Megaphone size={18} /><span><strong>{c.title}</strong><small>{c.category}</small></span><ArrowUpRight size={14} /></button>)}</div>}</>}</div><div className="search-keyboard-hint">{tx("{key} to open search from anywhere", { key: <b className="search-hint-key"><Command size={12} />K</b> })}<span>{t("Curiosity is a good place to start.")}</span></div></Modal></ModalExiting>;
+  return <ModalExiting value={exiting}><Modal title={t("Find your way around the unit.")} subtitle={t("Members, events, checklist items, and circulars.")} onClose={close} wide><div className="global-search-field"><Search size={21} /><input placeholder={t("Start with a name, an event, or an idea…")} value={query} onChange={(e) => setQuery(e.target.value)} aria-label={t("Search workspace")} /><kbd>ESC</kbd></div><div className="global-search-results">{!q ? <div className="search-suggestions"><span className="eyebrow">{t("Go to")}</span>{directions.map((item) => <button type="button" key={item.view} onClick={() => choose(() => navigate(item.view))}><item.icon size={17} /><span>{item.label}</span><ArrowUpRight size={15} /></button>)}</div> : !hasResults ? <div className="search-no-results"><Search size={27} /><h3>{t("No results for “{query}”", { query })}</h3><p>{t("Try a member’s name, “science”, or a checklist item.")}</p></div> : <>{people.length > 0 && <div className="search-result-group"><span>{t("Members")}</span>{people.map((p) => <button type="button" key={p.id} onClick={() => choose(() => { if (data.profiles.find((m) => m.id === data.currentUserId)?.role !== "member") open("dues", { memberId: p.id }); else navigate("members"); })}><Avatar person={p} size="small" /><span><strong>{p.fullName}</strong><small>{roleName(p.role)} · {t(identity.unit)}</small></span><ArrowUpRight size={14} /></button>)}</div>}{events.length > 0 && <div className="search-result-group"><span>{t("Events")}</span>{events.map((e) => <button type="button" key={e.id} onClick={() => choose(() => open("event", e))}><CalendarDays size={18} /><span><strong>{e.title}</strong><small>{e.location}</small></span><ArrowUpRight size={14} /></button>)}</div>}{items.length > 0 && <div className="search-result-group"><span>{t("Supplies")}</span>{items.map((p) => <button type="button" key={p.id} onClick={() => choose(() => navigate("procurement", p.eventId))}><Package size={18} /><span><strong>{p.itemName}</strong><small>{p.quantity} · {t(p.status)}</small></span><ArrowUpRight size={14} /></button>)}</div>}{circulars.length > 0 && <div className="search-result-group"><span>{t("Notices")}</span>{circulars.map((c) => <button type="button" key={c.id} onClick={() => choose(() => open("circular", c))}><Megaphone size={18} /><span><strong>{c.title}</strong><small>{c.category}</small></span><ArrowUpRight size={14} /></button>)}</div>}</>}</div><div className="search-keyboard-hint">{tx("{key} to open search from anywhere", { key: <b className="search-hint-key"><Command size={12} />K</b> })}<span>{t("Curiosity is a good place to start.")}</span></div></Modal></ModalExiting>;
 }
 function InfoSymbol() { return <CircleHelp size={19} />; }

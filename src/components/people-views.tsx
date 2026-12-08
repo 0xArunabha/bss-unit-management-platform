@@ -92,26 +92,26 @@ function MemberRosterCard({
 
       <dl className="mobile-member-meta-grid">
         <div className="mobile-member-meta-item">
-          <dt className="mobile-meta-label">{t("MONTHLY PLEDGE")}</dt>
+          <dt className="mobile-meta-label">{t("Monthly pledge")}</dt>
           <dd className="mobile-meta-value">
             <strong>{canViewPrivate ? t("{amount}/mo", { amount: money(p.monthlyPledge) }) : "—"}</strong>
           </dd>
         </div>
         <div className="mobile-member-meta-item">
-          <dt className="mobile-meta-label">{t("DUES AUDIT STATUS")}</dt>
+          <dt className="mobile-meta-label">{t("Dues status")}</dt>
           <dd className="mobile-meta-value">
             {canViewPrivate ? (
               isOverdue ? (
                 <span className="status-stamp-pending">
                   <CircleAlert size={11} />
-                  {t("FLAGGED INACTIVE")}
+                  {t("Inactive")}
                 </span>
               ) : (p.unpaidMonths || 0) > 0 ? (
                 <Badge tone="yellow">{num(p.unpaidMonths || 0)} {t("mo")}</Badge>
               ) : (
                 <span className="status-stamp-ok">
                   <Check size={11} />
-                  {t("UP TO DATE")}
+                  {t("Up to date")}
                 </span>
               )
             ) : (
@@ -123,13 +123,13 @@ function MemberRosterCard({
           </dd>
         </div>
         <div className="mobile-member-meta-item">
-          <dt className="mobile-meta-label">{t("PHONE")}</dt>
+          <dt className="mobile-meta-label">{t("Phone")}</dt>
           <dd className="mobile-meta-value mono">
             {p.phone ? `+91 ${p.phone}` : t("{city} Unit", { city: t(identity.city) })}
           </dd>
         </div>
         <div className="mobile-member-meta-item">
-          <dt className="mobile-meta-label">{isExecutive ? t("ACCOUNT LINK") : t("ENROLLED")}</dt>
+          <dt className="mobile-meta-label">{isExecutive ? t("Account link") : t("Joined")}</dt>
           <dd className="mobile-meta-value muted-cell">
             {isExecutive ? (
               p.hasGoogleLinked ? (
@@ -169,7 +169,7 @@ function MemberRosterCard({
               hapticTap();
               open("idCard", { member: p, memberCode });
             }}
-            title={t("View & print official digital member ID card")}
+            title={t("View and print your ID card")}
           >
             <IdCard size={13} />
             {t("ID Card")}
@@ -232,7 +232,6 @@ export function MembersView({ data, open, pendingOffline = [] }: Props) {
   return (
     <div className="view-enter">
       <PageHeading
-        eyebrow={t("UNIT ROSTER · THE PEOPLE BEHIND SCIENCE ADVOCACY")}
         title={t("Active members & volunteer organizers.")}
         description={t("Unit membership roster for {fullName}. Baseline pledge ₹20/month with voluntary higher contributions.", { fullName: t(identity.fullName) })}
       >
@@ -256,8 +255,8 @@ export function MembersView({ data, open, pendingOffline = [] }: Props) {
       </PageHeading>
 
       <div className="mini-stats-grid">
-        <MiniStat icon={Users} title={t("Unit members")} value={num(data.profiles.length)} detail={t("Enrolled advocates & volunteers across Jalpaiguri")} />
-        <MiniStat icon={ShieldCheck} title={t("Active field organizers")} value={num(volunteerCount)} detail={t("Empowered for procurement verification & dues collection")} tone="sage" />
+        <MiniStat icon={Users} title={t("Unit members")} value={num(data.profiles.length)} detail={t("Members and volunteers in Jalpaiguri")} />
+        <MiniStat icon={ShieldCheck} title={t("Active field organizers")} value={num(volunteerCount)} detail={t("Can check purchases and collect dues")} tone="sage" />
         <MiniStat
           icon={Clock3}
           title={t("Flagged dues pending (6+ mo)")}
@@ -274,7 +273,7 @@ export function MembersView({ data, open, pendingOffline = [] }: Props) {
               ["all", t("All members"), data.profiles.length],
               ["active", t("Active roster"), data.profiles.length - inactiveCount],
               ["inactive", t("Dues pending (6+ mo)"), inactiveCount],
-              ["volunteers", t("Organizers & cadre"), volunteerCount],
+              ["volunteers", t("Organizers and volunteers"), volunteerCount],
             ].map(([v, label, count]) => (
               <button
                 className={filter === v ? "active" : ""}
@@ -354,12 +353,12 @@ export function MembersView({ data, open, pendingOffline = [] }: Props) {
             <table className="data-table member-table">
               <thead>
                 <tr>
-                  <th scope="col">{t("CODE & MEMBER")}</th>
-                  <th scope="col">{t("ROLE")}</th>
-                  <th scope="col">{t("MONTHLY PLEDGE")}</th>
-                  <th scope="col">{t("DUES AUDIT STATUS")}</th>
-                  <th scope="col">{t("ENROLLED")}</th>
-                  <th scope="col">{t("ACTION")}</th>
+                  <th scope="col">{t("Code & member")}</th>
+                  <th scope="col">{t("Role")}</th>
+                  <th scope="col">{t("Monthly pledge")}</th>
+                  <th scope="col">{t("Dues status")}</th>
+                  <th scope="col">{t("Joined")}</th>
+                  <th scope="col">{t("Action")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -420,14 +419,14 @@ export function MembersView({ data, open, pendingOffline = [] }: Props) {
                             isOverdue ? (
                               <span className="status-stamp-pending">
                                 <CircleAlert size={12} />
-                                {t("FLAGGED INACTIVE")} ({num(p.unpaidMonths || 0)} {t("MO UNPAID)")}
+                                {t("Inactive")} ({num(p.unpaidMonths || 0)} {t("MO UNPAID)")}
                               </span>
                             ) : (p.unpaidMonths || 0) > 0 ? (
                               <Badge tone="yellow">{num(p.unpaidMonths || 0)} {t("mo pending")}</Badge>
                             ) : (
                               <span className="status-stamp-ok">
                                 <Check size={12} />
-                                {t("UP TO DATE")}
+                                {t("Up to date")}
                               </span>
                             )
                           ) : (
@@ -460,7 +459,7 @@ export function MembersView({ data, open, pendingOffline = [] }: Props) {
                               type="button"
                               className="table-action"
                               onClick={() => open("idCard", { member: p, memberCode })}
-                              title={t("View & print official digital member ID card")}
+                              title={t("View and print your ID card")}
                             >
                               <IdCard size={14} />
                               {t("ID Card")}
@@ -536,7 +535,7 @@ export function MembersView({ data, open, pendingOffline = [] }: Props) {
       <div className="info-strip">
         <CircleCheck size={17} />
         <span>
-          {tx("<strong>Strict baseline minimum: ₹20 per member per month.</strong> Members may contribute higher recurring amounts with no upper cap. An automated rule flags any account with 6 consecutive unpaid months as Inactive / Dues Pending on unit rosters.")}
+          {tx("<strong>Minimum dues: ₹20 a month.</strong> You can pay more if you like. After 6 unpaid months in a row, a member is marked inactive.")}
         </span>
       </div>
     </div>
@@ -575,9 +574,8 @@ export function DuesView({ data, open, pendingOffline = [] }: Props) {
     return (
       <div className="view-enter">
         <PageHeading
-          eyebrow={t("MODULE A · PERSONAL DUES & TREASURY SLIPS")}
           title={t("My Membership Contributions.")}
-          description={t("Official digital contribution record for {name}.", { name: user?.fullName || t("Member") })}
+          description={t("Dues record for {name}.", { name: user?.fullName || t("Member") })}
         >
           {canCollect && <Button icon={Plus} onClick={() => open("dues")}>{t("Record dues payment")}</Button>}
         </PageHeading>
@@ -585,12 +583,12 @@ export function DuesView({ data, open, pendingOffline = [] }: Props) {
         {isLapsed && (
           <div className="warning-banner mb-5" role="alert" style={{ background: "#fff3cd", color: "#856404", border: "1px solid #ffeeba", padding: "14px", borderRadius: "8px" }}>
             <CircleAlert size={16} className="inline mr-2" />
-            {tx("<strong>Membership Notice:</strong> Your account is currently {unpaidMonths} months pending. You retain uninterrupted access to all unit activities, circulars, and meetings. Please contact unit secretary Arunabha Ghosh to reconcile contributions.", { unpaidMonths: user?.unpaidMonths })}
+            {tx("<strong>Your dues are {unpaidMonths} months behind.</strong> You can still take part in everything the unit does. To settle up, contact the unit secretary, Arunabha Ghosh.", { unpaidMonths: user?.unpaidMonths })}
           </div>
         )}
 
         <div className="mini-stats-grid">
-          <MiniStat icon={Wallet} title={t("My Monthly Pledge")} value={t("{amount}/mo", { amount: money(user?.monthlyPledge || 20) })} detail={t("Grassroots contribution to science movement")} tone="orange" />
+          <MiniStat icon={Wallet} title={t("My Monthly Pledge")} value={t("{amount}/mo", { amount: money(user?.monthlyPledge || 20) })} detail={t("Monthly dues")} tone="orange" />
           <MiniStat
             icon={CircleCheck}
             title={t("Dues Status")}
@@ -598,24 +596,24 @@ export function DuesView({ data, open, pendingOffline = [] }: Props) {
             detail={user?.unpaidMonths ? t("Contribution due for recent months") : t("All monthly pledges cleared")}
             tone={user?.unpaidMonths ? "yellow" : "sage"}
           />
-          <MiniStat icon={ReceiptText} title={t("Verified Slips")} value={num(data.dues.length)} detail={t("Official digital treasury receipts")} tone="blue" />
+          <MiniStat icon={ReceiptText} title={t("Verified Slips")} value={num(data.dues.length)} detail={t("Dues receipts")} tone="blue" />
         </div>
 
         <section className="panel register-panel">
           <div className="section-title" style={{ padding: "16px 20px" }}>
-            <h2>{t("Recorded Payment Ledger")}</h2>
-            <p style={{ margin: 0, fontSize: "13px", color: "var(--muted, #666)" }}>{t("Audited dues receipts acknowledged by unit executive.")}</p>
+            <h2>{t("Payment history")}</h2>
+            <p style={{ margin: 0, fontSize: "13px", color: "var(--muted, #666)" }}>{t("Receipts confirmed by the unit executive.")}</p>
           </div>
 
           <div className="table-scroll">
             <table className="data-table">
               <thead>
                 <tr>
-                  <th scope="col">{t("MONTH & YEAR")}</th>
-                  <th scope="col">{t("CONTRIBUTION")}</th>
-                  <th scope="col">{t("PAYMENT MODE")}</th>
-                  <th scope="col">{t("DATE RECORDED")}</th>
-                  <th scope="col">{t("DIGITAL SLIP")}</th>
+                  <th scope="col">{t("Month & year")}</th>
+                  <th scope="col">{t("Amount")}</th>
+                  <th scope="col">{t("Payment mode")}</th>
+                  <th scope="col">{t("Date recorded")}</th>
+                  <th scope="col">{t("Receipt")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -633,7 +631,7 @@ export function DuesView({ data, open, pendingOffline = [] }: Props) {
           </div>
 
           {!data.dues.length && (
-            <EmptyState icon={Wallet} title={t("No dues recorded yet")} description={t("When you make your monthly contribution, your official digital receipts will be listed here.")} />
+            <EmptyState icon={Wallet} title={t("No dues recorded yet")} description={t("Your receipts will show up here after you pay your dues.")} />
           )}
         </section>
 
@@ -643,7 +641,7 @@ export function DuesView({ data, open, pendingOffline = [] }: Props) {
               <IndianRupee size={36} className="workbench-hero-icon" />
               <h3 style={{ margin: "0 0 8px 0" }}>{t("Field Dues Collection Workbench")}</h3>
               <p style={{ color: "var(--muted, #666)", lineHeight: 1.5, marginBottom: "20px" }}>
-                {t("As an organizer or volunteer, you are authorized to collect cash or UPI dues from fellow unit members during conventions and meetings. Member status updates instantly.")}
+                {t("As an organizer or volunteer, you can collect dues in cash or by UPI at meetings. The member’s status updates right away.")}
               </p>
               <Button icon={Plus} onClick={() => open("dues")}>
                 {t("Record Member Dues Payment")}
@@ -679,9 +677,8 @@ export function DuesView({ data, open, pendingOffline = [] }: Props) {
   return (
     <div className="view-enter">
       <PageHeading
-        eyebrow={t("MODULE A · MEMBERSHIP DUES & TREASURY LEDGER")}
-        title={t("12-Month Treasury Matrix.")}
-        description={t("Full tabular ledger grid displaying dues payment status, collector attribution, advance lump-sum mapping, and remaining balances for {fullName}.", { fullName: t(identity.fullName) })}
+        title={t("Dues by month")}
+        description={t("Who has paid for which month, who collected it, and what is still due.", { fullName: t(identity.fullName) })}
       >
         <ExportButton onClick={() => downloadCsv(`${identity.filePrefix}-dues-${year}.csv`, [["Member Code", "Member Name", ...months, "Year Total"], ...people.map((p, idx) => [memberCodes.get(p.id) || `JPG-${String(idx + 1).padStart(3, "0")}`, p.fullName, ...months.map((_, m) => lookup.get(`${p.id}-${m + 1}`)?.amount || ""), payments.filter((d) => d.memberId === p.id).reduce((s, d) => s + d.amount, 0)])])} />
         {canCollect && <Button icon={Plus} onClick={() => open("dues")}>{t("Collect dues")}</Button>}
@@ -691,7 +688,7 @@ export function DuesView({ data, open, pendingOffline = [] }: Props) {
         <div className="offline-queued-strip mb-5" role="status">
           <CloudOff size={15} />
           <span>
-            {t("{count} dues entries queued offline — will map to ledger once synced.", { count: num(pendingDuesOffline.length) })}
+            {t("{count} dues entries saved offline. They’ll sync when you’re back online.", { count: num(pendingDuesOffline.length) })}
           </span>
           <button type="button" className="arrow-link" onClick={() => open("offlineQueue")}>
             {t("Inspect queue")}
@@ -701,7 +698,7 @@ export function DuesView({ data, open, pendingOffline = [] }: Props) {
       )}
 
       <div className="mini-stats-grid">
-        <MiniStat icon={Wallet} title={t("Ledger collected in {year}", { year: Number(year) })} value={money(yearTotal)} detail={t("Cash, UPI & Bank transfers audited by unit executives")} />
+        <MiniStat icon={Wallet} title={t("Collected in {year}", { year: Number(year) })} value={money(yearTotal)} detail={t("Cash, UPI and bank transfers, checked by unit executives")} />
         <MiniStat
           icon={CircleCheck}
           title={t("{month} {year} collected", { month: monthShort(now.getMonth()), year: now.getFullYear() })}
@@ -723,7 +720,7 @@ export function DuesView({ data, open, pendingOffline = [] }: Props) {
           <div className="toolbar-left">
             <Select label={t("Dues year")} value={year} onChange={(v) => { setYear(v); setPage(0); }}>
               {[now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1].map((y) => (
-                <option key={y} value={y}>{t("{y} Annual Ledger", { y })}</option>
+                <option key={y} value={y}>{t("{y} dues", { y })}</option>
               ))}
             </Select>
             <div className="tabs">
@@ -748,14 +745,14 @@ export function DuesView({ data, open, pendingOffline = [] }: Props) {
           <table className="data-table dues-matrix print-ruled-ledger">
             <thead>
               <tr>
-                <th scope="col">{t("MEMBER & PLEDGE")}</th>
+                <th scope="col">{t("Member & pledge")}</th>
                 {months.map((m, index) => (
                   <th scope="col" key={m} className={index === now.getMonth() && Number(year) === now.getFullYear() ? "current-month" : ""}>
                     {monthShort(index).toUpperCase()}
                     {index === now.getMonth() && Number(year) === now.getFullYear() && <span className="month-indicator" />}
                   </th>
                 ))}
-                <th scope="col">{t("YEAR TOTAL")}</th>
+                <th scope="col">{t("Year total")}</th>
               </tr>
             </thead>
             <tbody>
@@ -829,7 +826,7 @@ export function DuesView({ data, open, pendingOffline = [] }: Props) {
       <div className="info-strip">
         <IndianRupee size={17} />
         <span>
-          {tx("<strong>Advance & multi-month lump-sum auto-allocation:</strong> Bulk contributions (e.g. ₹240, ₹500) automatically distribute across upcoming consecutive unpaid months on the ledger matrix.")}
+          {tx("<strong>Paying for several months at once?</strong> A larger amount (say ₹240 or ₹500) is spread across the next unpaid months automatically.")}
         </span>
       </div>
     </div>
@@ -852,8 +849,7 @@ export function DonationsView({ data, open, pendingOffline = [] }: Props) {
     return (
       <div className="view-enter">
         <PageHeading
-          eyebrow={t("MODULE B · PUBLIC SCIENCE ADVOCACY FUND")}
-          title={t("Public & Patron Science Fund.")}
+          title={t("Donate to the unit.")}
           description={t("Support student science exhibitions, telescope observation camps, and anti-superstition campaigns.")}
         >
           {canRecord ? (
@@ -867,12 +863,12 @@ export function DonationsView({ data, open, pendingOffline = [] }: Props) {
           <div style={{ maxWidth: "560px", margin: "0 auto" }}>
             <HeartHandshake size={48} className="workbench-hero-icon" />
             <h2 style={{ fontSize: "1.25rem", fontWeight: 700, marginBottom: "8px" }}>
-              {canRecord ? t("Field Donation Workbench (Record Only)") : t("Grassroots Science Movement Solidarity")}
+              {canRecord ? t("Record a donation") : t("Support the unit")}
             </h2>
             <p style={{ color: "var(--muted, #666)", lineHeight: 1.6, marginBottom: "24px" }}>
               {canRecord
-                ? t("Volunteers and organizers hold verified donation entry privileges. When you record a public contribution, an official cryptographic digital receipt is generated instantly with universal sharing (WhatsApp/SMS) and verified by Unit Executive Arunabha Ghosh.")
-                : t("Contributions power anti-superstition demonstration kits, school science workshops, and public sky-watching sessions across Jalpaiguri. Every contribution receives an official digital receipt verified by unit executives.")}
+                ? t("Volunteers and organizers can record donations. Each one gets a digital receipt you can share on WhatsApp or SMS, confirmed by unit executive Arunabha Ghosh.")
+                : t("Donations pay for demonstration kits, school science workshops and public sky-watching nights across Jalpaiguri. Every donation gets a digital receipt.")}
             </p>
             {canRecord ? (
               <Button icon={Plus} onClick={() => open("donation")}>
@@ -903,9 +899,8 @@ export function DonationsView({ data, open, pendingOffline = [] }: Props) {
   return (
     <div className="view-enter">
       <PageHeading
-        eyebrow={t("MODULE B · DONATION REGISTER & MULTI-CHANNEL RECEIPTS")}
-        title={t("Public & patron contribution register.")}
-        description={t("Audit record of public contributions, convention donations, and patron support with multi-channel digital receipts and automated SMS notification tracking.")}
+        title={t("Donations received.")}
+        description={t("Every donation, with its receipt and SMS confirmation.")}
       >
         {canManage && <Button icon={Plus} onClick={() => open("donation")}>{t("Record donation")}</Button>}
       </PageHeading>
@@ -925,7 +920,7 @@ export function DonationsView({ data, open, pendingOffline = [] }: Props) {
 
       <div className="mini-stats-grid">
         <MiniStat icon={HeartHandshake} title={t("Total donation fund")} value={money(total)} detail={t("External contributions powering public science conventions")} tone="lavender" />
-        <MiniStat icon={Wallet} title={t("{month} {year} contributions", { month: monthShort(now.getMonth()), year: now.getFullYear() })} value={money(monthly)} detail={t("Audited cash, UPI, and bank transfers")} tone="sage" />
+        <MiniStat icon={Wallet} title={t("{month} {year} contributions", { month: monthShort(now.getMonth()), year: now.getFullYear() })} value={money(monthly)} detail={t("Cash, UPI and bank transfers")} tone="sage" />
         <MiniStat icon={ReceiptText} title={t("Digital slips issued")} value={num(data.donations.length)} detail={t("Universal sharing enabled via WhatsApp, Telegram & PDF")} />
       </div>
 
@@ -936,14 +931,14 @@ export function DonationsView({ data, open, pendingOffline = [] }: Props) {
               {t("Donation register")} <span>{t("{donationsCount} records", { donationsCount: data.donations.length })}</span>
             </h2>
             <Select label={t("Payment method")} value={method} onChange={(v) => { setMethod(v); setPage(0); }}>
-              <option value="all">{t("All payment instruments")}</option>
+              <option value="all">{t("All payment methods")}</option>
               <option value="cash">{t("Cash receipt")}</option>
-              <option value="upi">{t("UPI instant")}</option>
+              <option value="upi">{t("UPI")}</option>
               <option value="bank_transfer">{t("Bank transfer / NEFT")}</option>
             </Select>
           </div>
           <div className="toolbar-right">
-            <SearchInput value={search} onChange={(v) => { setSearch(v); setPage(0); }} placeholder={t("Find donor, school, or patron…")} />
+            <SearchInput value={search} onChange={(v) => { setSearch(v); setPage(0); }} placeholder={t("Search donors…")} />
             <ExportButton onClick={() => downloadCsv(`${identity.filePrefix}-donations.csv`, [["Receipt No.", "Date", "Donor Name", "Amount (INR)", "Payment Mode", "Ref", "Event Purpose", "SMS Sent"], ...list.map((d) => [d.receiptNo, new Date(d.createdAt).toLocaleDateString("en-IN"), d.donorName, d.amount, d.paymentMode, d.transactionRef || "", data.events.find((e) => e.id === d.eventId)?.title || "General unit fund", d.smsSent ? "YES" : "NO"])])} />
           </div>
         </div>
@@ -952,13 +947,13 @@ export function DonationsView({ data, open, pendingOffline = [] }: Props) {
           <table className="data-table donation-table">
             <thead>
               <tr>
-                <th scope="col">{t("DONOR & TYPE")}</th>
-                <th scope="col">{t("DATE")}</th>
-                <th scope="col">{t("CONTRIBUTION")}</th>
-                <th scope="col">{t("INSTRUMENT")}</th>
-                <th scope="col">{t("ALLOCATION PURPOSE")}</th>
-                <th scope="col">{t("SMS CONFIRMATION")}</th>
-                <th scope="col">{t("DIGITAL SLIP")}</th>
+                <th scope="col">{t("Donor & type")}</th>
+                <th scope="col">{t("Date")}</th>
+                <th scope="col">{t("Amount")}</th>
+                <th scope="col">{t("Payment method")}</th>
+                <th scope="col">{t("Purpose")}</th>
+                <th scope="col">{t("SMS confirmation")}</th>
+                <th scope="col">{t("Receipt")}</th>
               </tr>
             </thead>
             <tbody>
@@ -994,7 +989,7 @@ export function DonationsView({ data, open, pendingOffline = [] }: Props) {
                         title={t("View SMS notification gateway copy")}
                       >
                         <MessageSquare size={12} />
-                        {d.smsSent ? t("SMS Dispatched") : t("SMS Ready (View)")}
+                        {d.smsSent ? t("SMS sent") : t("SMS Ready (View)")}
                       </button>
                     </td>
                     <td>
@@ -1029,7 +1024,7 @@ export function DonationsView({ data, open, pendingOffline = [] }: Props) {
 
                 <div className="mobile-donation-meta-grid">
                   <div className="mobile-donation-meta-item">
-                    <span className="mobile-meta-label">{t("DATE & INSTRUMENT")}</span>
+                    <span className="mobile-meta-label">{t("Date & method")}</span>
                     <span className="mobile-meta-value">
                       {fmtDate(d.createdAt, { day: "numeric", month: "short", year: "numeric" })}
                       {" · "}
@@ -1037,7 +1032,7 @@ export function DonationsView({ data, open, pendingOffline = [] }: Props) {
                     </span>
                   </div>
                   <div className="mobile-donation-meta-item">
-                    <span className="mobile-meta-label">{t("ALLOCATION PURPOSE")}</span>
+                    <span className="mobile-meta-label">{t("Purpose")}</span>
                     <span className="mobile-meta-value text-muted truncate">
                       {data.events.find((e) => e.id === d.eventId)?.title || t("General Science Outreach")}
                     </span>
@@ -1056,7 +1051,7 @@ export function DonationsView({ data, open, pendingOffline = [] }: Props) {
                     title={t("View SMS notification gateway copy")}
                   >
                     <MessageSquare size={13} />
-                    {d.smsSent ? t("SMS Dispatched") : t("SMS Ready (View)")}
+                    {d.smsSent ? t("SMS sent") : t("SMS Ready (View)")}
                   </button>
                 </div>
               </article>
@@ -1065,7 +1060,7 @@ export function DonationsView({ data, open, pendingOffline = [] }: Props) {
         </div>
 
         {!list.length && (
-          <EmptyState icon={HeartHandshake} title={t("No contributions recorded")} description={t("Record a donation to generate an official digital slip.")} />
+          <EmptyState icon={HeartHandshake} title={t("No contributions recorded")} description={t("Record a donation to create its receipt.")} />
         )}
         <Pagination page={page} total={list.length} size={10} setPage={setPage} />
       </section>
@@ -1073,9 +1068,9 @@ export function DonationsView({ data, open, pendingOffline = [] }: Props) {
       <div className="donation-note">
         <HeartHandshake size={23} strokeWidth={1.5} />
         <div>
-          <h3>{t("Multi-Channel Receipt Architecture & Official Society Registration")}</h3>
+          <h3>{t("Receipts and registration")}</h3>
           <p>
-            {t("Each donation slip carries the official society registration number ({registrationNo} under {act}), authorized treasurer signature, and official seal. Universal sharing is formatted for WhatsApp, Telegram, or direct A4 print.", { registrationNo: identity.registrationNo, act: t(identity.act) })}
+            {t("Each receipt shows the society’s registration number ({registrationNo} under {act}), the treasurer’s signature and the unit seal. You can share it on WhatsApp or Telegram, or print it on A4.", { registrationNo: identity.registrationNo, act: t(identity.act) })}
           </p>
         </div>
       </div>

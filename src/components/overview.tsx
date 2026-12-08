@@ -126,7 +126,7 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
         title={t("Unit overview")}
         description={
           isGuest
-            ? t("{count} advocates · {city}", { count: num(memberTotal), city: t(identity.city) })
+            ? t("{count} members · {city}", { count: num(memberTotal), city: t(identity.city) })
             : t("{count} members · {paid} of {count} dues paid this month", {
                 count: num(data.profiles.length),
                 paid: num(paidCount),
@@ -189,12 +189,12 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
             <div className="urgent-dispatch-left">
               <span className="stamp-needed text-[length:max(7.5px,var(--fs-floor,0px))] font-bold">
                 <ShieldAlert size={12} className="inline mr-1" />
-                {t("URGENT FIELD DISPATCH <48H")}
+                {t("Needed within 48 hours")}
               </span>
               <p>
                 {urgentEvents.length > 1
-                  ? tx("<strong>{count} requisitions urgently needed</strong> across {eventsCount} programmes: <em>{titles}</em>. Volunteers may log out-of-pocket purchases.", { count: urgentItems.length, eventsCount: urgentEvents.length, titles: urgentEventTitles })
-                  : tx("<strong>{count} requisitions urgently needed</strong> for upcoming programme: <em>{title}</em>. Volunteers may log out-of-pocket purchases.", { count: urgentItems.length, title: urgentEventTitles })}
+                  ? tx("<strong>{count} items needed urgently</strong> for {eventsCount} events: <em>{titles}</em>. If you buy one, log what you spent.", { count: urgentItems.length, eventsCount: urgentEvents.length, titles: urgentEventTitles })
+                  : tx("<strong>{count} items needed urgently</strong> for <em>{title}</em>. If you buy one, log what you spent.", { count: urgentItems.length, title: urgentEventTitles })}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -203,7 +203,7 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
                 className="button button-dark text-xs whitespace-nowrap"
                 onClick={() => navigate("procurement", urgentEvents.length > 1 ? "all" : urgentItems[0]?.eventId, "urgent")}
               >
-                {t("Open requisition board")} <ArrowRight size={13} />
+                {t("Open supplies list")} <ArrowRight size={13} />
               </button>
               <button
                 className="icon-button"
@@ -221,14 +221,14 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
       {/* Actionable items hoisted above decorative hero for logged-in members & organizers */}
       {(isExecutive || isVolunteerOrOrganizer) && items.length > 0 && (
         <section className="panel procurement-panel mb-6">
-          <SectionTitle title={t("A few things need a hand")} subtitle={t("Requisitions pending out-of-pocket purchase or peer check.")}>
+          <SectionTitle title={t("A few things need a hand")} subtitle={t("Items still to buy or check.")}>
             <ArrowLink onClick={() => navigate("procurement")}>{t("View checklist")}</ArrowLink>
           </SectionTitle>
           <div className="attention-table">
             <div className="attention-table-head">
-              <span>{t("ITEM & EVENT")}</span>
-              <span>{t("STAGE")}</span>
-              <span>{t("EST. COST")}</span>
+              <span>{t("Item & event")}</span>
+              <span>{t("Stage")}</span>
+              <span>{t("Est. cost")}</span>
               <span />
             </div>
             {items.map((item) => (
@@ -261,11 +261,10 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
       {isGuest ? (
         <section className="campaign-banner" aria-label={t("{name}: science for society", { name: t(identity.name) })}>
           <div className="campaign-content">
-            <div className="campaign-eyebrow"><span />{t(identity.volumeLine)}</div>
-            <h2>{tx("Science for society.<br/>Progress, <em>together.</em>")}</h2>
-            <p>{tx("Rooted in {city}. Open to everyone.<br/>A community that turns questions into action.", { city: t(identity.city) })}</p>
+            <h2>{t("Science for society.")}</h2>
+            <p>{t("We hold science demonstrations, fairs and local campaigns across {city}. Anyone can join.", { city: t(identity.city) })}</p>
             <button className="campaign-link" onClick={() => navigate("campaigns")}>
-              {t("Join a Campaign")}<ArrowUpRight size={16} />
+              {t("Join a campaign")}<ArrowUpRight size={16} />
             </button>
           </div>
           <div className="campaign-image">
@@ -289,8 +288,7 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
               }}
             />
             <div className="photo-caption">
-              <span className="live-dot" />{t("ON THE GROUND")}
-              <span className="caption-divider" />{t("All India Science Conference, 2025")}
+              {t("All India Science Conference, 2025")}
             </div>
           </div>
           <span className="campaign-bengali" aria-hidden="true">{identity.bengali}</span>
@@ -372,31 +370,31 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
           >
             <span className="stat-footnote">
               <span className="tiny-dot blue" />
-              <span className="stat-footnote-text">{t("Anti-superstition lab guides")}</span>
+              <span className="stat-footnote-text">{t("Step-by-step demo scripts")}</span>
             </span>
           </Stat>
           <Stat
             icon={Users}
             tone="sage"
-            title={t("Citizen advocacy")}
+            title={t("Members")}
             value={t("{count} Members", { count: memberTotal })}
             onClick={() => navigate("campaigns")}
           >
             <span className="stat-footnote">
               <span className="tiny-dot sage" />
-              <span className="stat-footnote-text">{t("Grassroots science movement")}</span>
+              <span className="stat-footnote-text">{t("Open to anyone in Jalpaiguri")}</span>
             </span>
           </Stat>
           <Stat
             icon={CircleCheck}
             tone="lavender"
-            title={t("Civic victories")}
+            title={t("Past campaigns")}
             value={t("{count} Concluded", { count: concludedCount })}
             onClick={() => navigate("campaigns")}
           >
             <span className="stat-footnote">
               <span className="tiny-dot purple" />
-              <span className="stat-footnote-text">{t("100% delivered civic impact")}</span>
+              <span className="stat-footnote-text">{t("Closed with field reports")}</span>
             </span>
           </Stat>
         </div>
@@ -405,7 +403,7 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
           <Stat icon={Wallet} tone="orange" title={t("Unit balance")} value={money(balance)} onClick={() => navigate("dues")}>
             <span className="stat-footnote">
               <span className="tiny-dot orange" />
-              <span className="stat-footnote-text">{t("Net treasury available")}</span>
+              <span className="stat-footnote-text">{t("Money available")}</span>
             </span>
           </Stat>
           <Stat icon={Users} tone="blue" title={t("Unit members")} value={num(data.profiles.length)} onClick={() => navigate("members")}>
@@ -445,20 +443,20 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
             <span className="stat-footnote">
               <span className="tiny-dot orange" />
               <span className="stat-footnote-text">
-                {ongoingCampaign ? t("{percent}% reached · Mashkalaibari", { percent: ongoingCampaign.progressPercent || 20 }) : t("Unit programmes & conventions")}
+                {ongoingCampaign ? t("{percent}% reached · Mashkalaibari", { percent: ongoingCampaign.progressPercent || 20 }) : t("Events and conventions")}
               </span>
             </span>
           </Stat>
           <Stat
             icon={Users}
             tone="blue"
-            title={t("Unit advocates")}
+            title={t("Members")}
             value={t("{count} Members", { count: data.profiles.length })}
             onClick={() => navigate("members")}
           >
             <span className="stat-footnote">
               <span className="tiny-dot blue" />
-              <span className="stat-footnote-text">{t("Active advocates in Jalpaiguri")}</span>
+              <span className="stat-footnote-text">{t("Active members in Jalpaiguri")}</span>
             </span>
           </Stat>
           <Stat
@@ -520,11 +518,11 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
                 <div>
                   <div className="campaign-meta-row">
                     <span className={`eyebrow ${isCompleted ? "text-sage" : "text-rust"}`}>
-                      {isCompleted ? t("COMPLETED") : t("ACTIVE CAMPAIGN")}
+                      {isCompleted ? t("Completed") : t("Active campaign")}
                     </span>
                     <span className="campaign-volunteers-tag">
                       <Users size={13} />
-                      {t("{count} Active Advocates", { count: campaign.volunteers })}
+                      {t("{count} volunteers", { count: campaign.volunteers })}
                     </span>
                   </div>
 
@@ -585,7 +583,7 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
                     type="button"
                     className="campaign-share-ghost-btn"
                     onClick={() => shareViaWhatsApp(formatEventBroadcast(campaign, locale))}
-                    title={t("Mobilize on WhatsApp")}
+                    title={t("Share on WhatsApp")}
                     aria-label={t("Share Campaign")}
                   >
                     <MessageCircle size={15} />
@@ -603,7 +601,7 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
           <div className="overview-archive-lead">
             <History size={15} />
             <span>
-              {t("{count} concluded civic campaigns archived with verified field reports.", { count: concludedCount })}
+              {t("{count} past campaigns, each with a field report.", { count: concludedCount })}
             </span>
           </div>
           <button
@@ -617,55 +615,46 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
         </div>
       )}
 
-      <div className="dashboard-grid">
+      <div className={`dashboard-grid${isGuest ? " dashboard-grid-guest" : ""}`}>
         {/* Public Action Hub if Guest or Member without procurement */}
         {!isExecutive && !isVolunteerOrOrganizer && (
           <section className="panel public-hub-panel">
-            <SectionTitle title={t("Public Science Advocacy Hub")} subtitle={t("Explore campaign literature and take part in scientific inquiry.")} />
+            <SectionTitle title={t("Get involved")} />
             <div className="public-actions-cluster">
               <div className="cluster-item">
-                <strong>{t("Anti-Superstition Demonstration Repertoire")}</strong>
-                <p>{t("Discover chemical debunking of common ‘miracles’ like spontaneous combustion and bleeding lemons.")}</p>
+                <strong>{t("Science demonstrations")}</strong>
+                <p>{t("Scripts that show how ‘miracles’ like self-lighting fire and bleeding lemons work, using simple chemistry.")}</p>
                 <Button variant="secondary" className="mt-2.5" onClick={() => navigate("resources")}>{t("Browse Demo Scripts")}</Button>
               </div>
 
               <div className="cluster-item">
-                <strong>{t("Support Grassroots Science")}</strong>
-                <p>{t("Support student science exhibitions and outreach programmes. Official digital receipts are issued through authorized unit collectors.")}</p>
-                <Button className="mt-2.5" onClick={() => open("unitSupport")}>{t("View Payment & Contact Details")}</Button>
+                <strong>{t("Support the unit")}</strong>
+                <p>{t("Donations pay for student science fairs and public programmes. Every donation gets a receipt from a unit collector.")}</p>
+                <Button className="mt-2.5" onClick={() => open("unitSupport")}>{t("How to donate")}</Button>
               </div>
             </div>
           </section>
         )}
 
         <section className="panel events-panel">
-          <SectionTitle title={t("Coming up")} subtitle={t("Upcoming outreach and convention schedule.")}>
-            <ArrowLink onClick={() => navigate("events")}>{t("Events calendar")}</ArrowLink>
+          <SectionTitle title={t("Coming up")}>
+            <ArrowLink onClick={() => navigate("events")}>{t("All events")}</ArrowLink>
           </SectionTitle>
           <div className="upcoming-events">
             {upcoming.length ? (
               upcoming.map((event) => <EventRow key={event.id} event={event} open={() => open("event", event)} data={data} />)
-            ) : ongoingCampaign ? (
-              <div className="upcoming-movement-card">
-                <div className="upcoming-movement-body">
-                  <span className="eyebrow upcoming-movement-kicker">{t("ACTIVE CIVIC MOVEMENT")}</span>
-                  <strong className="upcoming-movement-title">{ongoingCampaign.title.replace(/^Campaign:\s*/i, "")}</strong>
-                  <span className="upcoming-movement-meta">{t("Phase 2 In Progress · {percent}% Target Reached", { percent: ongoingCampaign.progressPercent || 20 })}</span>
-                </div>
-                <Button variant="secondary" className="upcoming-movement-cta" onClick={() => open("event", ongoingCampaign)}>{t("View Plan")}</Button>
-              </div>
             ) : (
               <p className="inline-empty">{t("No upcoming events scheduled.")}</p>
             )}
           </div>
           <button className="panel-footer calendar-footer" onClick={() => navigate("events")}>
-            <CalendarDays size={14} />{t("Schedule unit programmes & conventions")}<ArrowRight size={15} />
+            <CalendarDays size={14} />{t("Open the calendar")}<ArrowRight size={15} />
           </button>
         </section>
 
         {isExecutive && filteredActivities.length > 0 && (
           <section className="panel activity-panel">
-            <SectionTitle title={t("Our unit, in motion")} subtitle={t("Real-time audit stream of treasury, purchases, and verifications.")}>
+            <SectionTitle title={t("Recent activity")} subtitle={t("Latest dues, purchases and checks.")}>
               <div className="activity-tabs-mini">
                 {(["all", "dues", "procurement", "donation"] as const).map((kind) => (
                   <button
@@ -718,27 +707,17 @@ export function Overview({ data, navigate, open }: { data: WorkspaceData; naviga
         <div className="dashboard-right-stack">
           <section className="notice-card">
             <div className="notice-top">
-              <span><Megaphone size={15} />{t("FROM THE NOTICE BOARD")}</span>
+              <span><Megaphone size={15} />{t("Latest notice")}</span>
               <Pin size={16} className="notice-pin" />
             </div>
             {data.circulars.slice(0, 1).map((notice) => (
               <NoticeFeature key={notice.id} notice={notice} open={() => open("circular", notice)} />
             ))}
             <button className="notice-all" onClick={() => navigate("circulars")}>
-              {t("Visit the notice board")}<ArrowRight size={15} />
+              {t("All notices")}<ArrowRight size={15} />
             </button>
           </section>
 
-          <button className="resource-teaser" onClick={() => navigate("resources")}>
-            <span className="resource-teaser-icon">
-              <ClipboardList size={21} strokeWidth={1.5} />
-            </span>
-            <span>
-              <strong>{t("Field Repertoire & Anti-Superstition Lab.")}</strong>
-              <small>{t("Explore chemistry demonstration scripts & toolkits")}</small>
-            </span>
-            <ArrowUpRight size={18} />
-          </button>
         </div>
       </div>
 

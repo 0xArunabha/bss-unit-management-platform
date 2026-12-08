@@ -65,13 +65,13 @@ function SmsPreviewModal({
   };
 
   return (
-    <Modal title={t("SMS Notification Gateway")} subtitle={t("DLT-compliant automated SMS receipt dispatched to donor mobile")} onClose={close}>
+    <Modal title={t("SMS Notification Gateway")} subtitle={t("SMS receipt sent to the donor’s phone")} onClose={close}>
       <div className="sms-handset-preview">
         <div className="sms-header">
           <MessageSquare size={16} />
-          <span>{t("OUTBOUND CARRIER GATEWAY (FAST2SMS / MSG91)")}</span>
+          <span>{t("SMS service")}</span>
           <Badge tone={donation.smsSent ? "green" : "yellow"}>
-            {donation.smsSent ? t("Dispatched") : t("Ready to Send")}
+            {donation.smsSent ? t("Sent") : t("Ready to Send")}
           </Badge>
         </div>
 
@@ -119,7 +119,7 @@ function SmsPreviewModal({
             }}
             disabled={busy}
           >
-            {t("Dispatch SMS receipt")}
+            {t("Send SMS receipt")}
           </Button>
         )}
         <Button variant="secondary" onClick={close}>{t("Close")}</Button>
@@ -319,7 +319,7 @@ function EventDetailModal({
   return (
     <Modal
       title={event.title.replace(/^Campaign:\s*/i, "")}
-      subtitle={`${event.isOngoing ? t("Ongoing Civic Campaign") : isCampaign ? t("Concluded Civic Campaign · Victory") : t(event.category)} · ${t(identity.unit)}`}
+      subtitle={`${event.isOngoing ? t("Ongoing campaign") : isCampaign ? t("Finished campaign") : t(event.category)} · ${t(identity.unit)}`}
       onClose={close}
       wide
     >
@@ -453,7 +453,7 @@ function EventDetailModal({
               : fmtDateTime(date, { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" })}
           </span>
           <span><MapPin size={17} />{event.location}</span>
-          <span><Users size={17} />{event.isOngoing ? t("{volunteers} active advocates mobilizing", { volunteers: event.volunteers }) : t("{volunteers} active volunteers assigned", { volunteers: event.volunteers })}</span>
+          <span><Users size={17} />{event.isOngoing ? t("{volunteers} volunteers taking part", { volunteers: event.volunteers }) : t("{volunteers} active volunteers assigned", { volunteers: event.volunteers })}</span>
         </div>
 
         <p className="event-detail-description">{event.description}</p>
@@ -466,13 +466,13 @@ function EventDetailModal({
                 {event.isOngoing ? (
                   tx("CAMPAIGN TARGET: <strong>{percent}% REACHED</strong>", { percent: event.progressPercent || 20 })
                 ) : (
-                  <strong className="text-[#2d6a4f]">{t("CAMPAIGN TARGET: 100% ACHIEVED & DELIVERED")}</strong>
+                  <strong className="text-[#2d6a4f]">{t("Goal reached")}</strong>
                 )}
               </span>
               <span className={`campaign-phase-badge ${!event.isOngoing ? "bg-[#e8f3ea] text-[#1b4332] border border-[#a3c9a8]" : ""}`}>
                 {event.isOngoing
                   ? t("PHASE {phase} IN PROGRESS", { phase: event.milestones?.find((m) => m.status === "in_progress")?.phase || 2 })
-                  : t("ALL PHASES COMPLETED")}
+                  : t("All steps done")}
               </span>
             </div>
             <div className="campaign-progress-track">
@@ -547,7 +547,7 @@ function EventDetailModal({
           return (
             <div className="p-3.5 bg-emerald-50/80 border border-emerald-200 rounded-lg my-4 flex items-center justify-between gap-3">
               <div>
-                <strong className="text-xs text-ink block font-semibold">{t("Official Field Report & Resolution on Record")}</strong>
+                <strong className="text-xs text-ink block font-semibold">{t("Field report")}</strong>
                 <span className="text-[11px] text-ink-mute">{matchedCircular.title}</span>
               </div>
               <Button
@@ -568,8 +568,8 @@ function EventDetailModal({
           <div className="event-checklist-summary">
             <Package size={20} />
             <div>
-              <strong>{t("Field Requisition Status")}</strong>
-              <p>{t("{total} items logged · {needed} needed · {verified} verified", { total: eventItems.length, needed: eventItems.filter((p) => p.status === "needed").length, verified: eventItems.filter((p) => p.status === "verified").length })}</p>
+              <strong>{t("Supplies")}</strong>
+              <p>{t("{total} items · {needed} needed · {verified} checked", { total: eventItems.length, needed: eventItems.filter((p) => p.status === "needed").length, verified: eventItems.filter((p) => p.status === "verified").length })}</p>
             </div>
             <ArrowRight size={17} />
           </div>
@@ -579,7 +579,7 @@ function EventDetailModal({
       <div className="modal-actions">
         <button type="button" className="button button-secondary button-whatsapp" onClick={() => shareViaWhatsApp(formatEventBroadcast(event, locale))}>
           <MessageCircle size={15} />
-          {t("Mobilize on WhatsApp")}
+          {t("Share on WhatsApp")}
         </button>
         {event.isOngoing ? (
           <Button variant="primary" onClick={openReport}>
@@ -595,7 +595,7 @@ function EventDetailModal({
               {t("Add to calendar")}
             </Button>
             <Button icon={Package} onClick={() => { close(); navigate("procurement", event.id); }}>
-              {t("Open procurement checklist")}
+              {t("Open supplies list")}
             </Button>
           </>
         )}
@@ -622,7 +622,7 @@ function PurchaseModal({
   const [receiptPhotoUrl, setReceiptPhotoUrl] = useState<string | null>(item.receiptPhotoUrl || null);
 
   return (
-    <Modal title={t("Log Out-of-Pocket Purchase")} subtitle={t("Record exact spend paid by buyer. No pre-approval ceiling blocks procurement.")} onClose={close}>
+    <Modal title={t("Log Out-of-Pocket Purchase")} subtitle={t("Enter what you actually paid. There’s no spending limit to approve first.")} onClose={close}>
       <ActionForm action="purchase" save={save} {...formProps} submit={t("Log exact purchase")}>
         <input type="hidden" name="id" value={item.id} />
         <input type="hidden" name="receiptPhotoUrl" value={receiptPhotoUrl || ""} />
@@ -803,7 +803,7 @@ export function WorkspaceModals(props: Props) {
       <Modal title={t("Single-Use Member Invite Code")} subtitle={t("Hand over in person or via direct WhatsApp")} onClose={close}>
         <div className="invite-code-modal-content">
           <div className="invite-code-box">
-            <span className="invite-code-eyebrow">{t("8-CHARACTER CROCKFORD BASE32 CODE")}</span>
+            <span className="invite-code-eyebrow">{t("8-character invite code")}</span>
             <div className="invite-code-digits">{code}</div>
             <span className="invite-code-validity">{t("Single-use · Expires in 14 days · Stored hashed")}</span>
           </div>
@@ -863,7 +863,7 @@ export function WorkspaceModals(props: Props) {
                   </div>
                 )}
                 <div className="app-reason-box">
-                  <small>{t("STATEMENT OF INTEREST:")}</small>
+                  <small>{t("Why they want to join:")}</small>
                   <p>&ldquo;{app.reason}&rdquo;</p>
                 </div>
                 <div className="app-item-buttons">
@@ -904,7 +904,7 @@ export function WorkspaceModals(props: Props) {
         ? raw.memberCode
         : buildMemberCodeMap(data.profiles).get(member.id) || "JPG-001";
     return (
-      <Modal title={t("Member Credential Card")} subtitle={t("Official Light of Science Digital ID Badge")} onClose={close}>
+      <Modal title={t("Member Credential Card")} subtitle={t("Member ID card")} onClose={close}>
         <VirtualIdCard member={member} memberCode={memberCode} onClose={close} />
       </Modal>
     );
@@ -919,10 +919,10 @@ export function WorkspaceModals(props: Props) {
     const dateFormatted = fmtDateTime(payment.paidAt, { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 
     return (
-      <Modal title={t("Treasury Receipt Audit Slip")} subtitle={t("{month} {year} · Member Contribution", { month: monthShort(payment.month - 1), year: payment.year })} onClose={close}>
+      <Modal title={t("Dues receipt")} subtitle={t("{month} {year} · Member Contribution", { month: monthShort(payment.month - 1), year: payment.year })} onClose={close}>
         <div className="payment-detail print-tech-slip">
           <div className="payment-brand-row">
-            <span className="stamp-verified">{t("AUDITED ENTRY")}</span>
+            <span className="stamp-verified">{t("Recorded")}</span>
             <span className="mono text-[length:max(10px,var(--fs-floor,0px))] text-muted">{t(identity.unit)}</span>
           </div>
 
@@ -934,17 +934,17 @@ export function WorkspaceModals(props: Props) {
             <div><span>{t("Pledge Rate")}</span><strong>{t("{amount} / month", { amount: money(member?.monthlyPledge ?? payment.amount) })}</strong></div>
             <div><span>{t("Payment Mode")}</span><strong className="uppercase">{t(payment.paymentMode === "bank_transfer" ? "Bank Transfer" : payment.paymentMode)}</strong></div>
             <div><span>{t("Collector Stamp")}</span><strong>{collector?.fullName || t("Unit Executive")} ({collector?.role || t("Admin")})</strong></div>
-            <div><span>{t("Logged In Ledger")}</span><strong className="mono">{dateFormatted}</strong></div>
-            <div><span>{t("Unit Treasury")}</span><strong>{t(identity.fullName)}</strong></div>
+            <div><span>{t("Recorded")}</span><strong className="mono">{dateFormatted}</strong></div>
+            <div><span>{t("Unit funds")}</span><strong>{t(identity.fullName)}</strong></div>
           </div>
 
           <div className="soft-info mt-4">
             <ShieldCheck size={16} />
-            <span>{t("This contribution is locked in the unit's persistent ledger. Minimum ₹20 baseline with voluntary higher pledges.")}</span>
+            <span>{t("This payment is saved in the unit’s records. Dues are at least ₹20 a month; you can pay more.")}</span>
           </div>
         </div>
         <div className="modal-actions">
-          <Button variant="secondary" onClick={close}>{t("Close audit slip")}</Button>
+          <Button variant="secondary" onClick={close}>{t("Close receipt")}</Button>
         </div>
       </Modal>
     );
@@ -965,14 +965,14 @@ export function WorkspaceModals(props: Props) {
           <div><span>{t("Society Registration")}</span><strong className="mono">{identity.registrationNo}</strong></div>
           <div><span>{t("Unit Email")}</span><strong className="mono">{identity.unitContact}</strong></div>
           <div><span>{t("Headquarters")}</span><strong>{t(identity.headquarters)}</strong></div>
-          {unitUpiId && <div><span>{t("Official UPI ID")}</span><strong className="mono">{unitUpiId}</strong></div>}
+          {unitUpiId && <div><span>{t("UPI ID")}</span><strong className="mono">{unitUpiId}</strong></div>}
         </div>
         <div className="soft-info" style={{ marginTop: "14px" }}>
           <ShieldCheck size={17} />
           <span>
             {unitUpiId
-              ? t("Contribute via UPI or contact an authorized Jalpaiguri Unit collector or treasurer. Signed-in unit collectors issue verified digital receipts once payment is confirmed.")
-              : t("Request official UPI or bank transfer details via the unit email above, or pay in person through an authorized Jalpaiguri Unit collector. Collectors issue your verified digital receipt once payment is confirmed.")}
+              ? t("Pay by UPI, or give it to a unit collector or the treasurer. You’ll get a digital receipt once the payment is confirmed.")
+              : t("Email the unit (address above) for UPI or bank details, or pay a unit collector in person. You’ll get a digital receipt once the payment is confirmed.")}
           </span>
         </div>
         <div className="modal-actions">
@@ -1014,10 +1014,10 @@ export function WorkspaceModals(props: Props) {
 
   if (modal.type === "donation") {
     return (
-      <Modal title={t("Record Public / Patron Donation")} subtitle={t("Enter contribution details and issue an official verifiable receipt slip.")} onClose={close}>
+      <Modal title={t("Record a donation")} subtitle={t("Enter the donation to create a receipt.")} onClose={close}>
         <ActionForm action="addDonation" save={save} {...formProps} submit={t("Record & generate receipt")}>
           <FormField label={t("Donor, school, or organization name")} required>
-            <input name="donorName" autoComplete="name" placeholder={t("e.g. Jalpaiguri Science Patron / Town High School")} maxLength={150} required />
+            <input name="donorName" autoComplete="name" placeholder={t("e.g. Town High School or a local supporter")} maxLength={150} required />
           </FormField>
           <div className="form-columns">
             <FormField label={t("Contribution amount (INR)")} required>
@@ -1026,15 +1026,15 @@ export function WorkspaceModals(props: Props) {
                 <input name="amount" type="number" min="0.01" step="0.01" inputMode="decimal" placeholder="0.00" required />
               </div>
             </FormField>
-            <FormField label={t("Payment instrument")} required>
+            <FormField label={t("Payment method")} required>
               <select name="paymentMode">
-                <option value="upi">{t("UPI instant transfer")}</option>
+                <option value="upi">{t("UPI")}</option>
                 <option value="cash">{t("Cash in hand")}</option>
                 <option value="bank_transfer">{t("Bank Transfer / NEFT")}</option>
               </select>
             </FormField>
           </div>
-          <FormField label={t("Donor mobile number (for SMS receipt gateway)")} hint={t("Optional. Format: +91 94340 XXXXX. Automated SMS alert dispatched upon entry.")}>
+          <FormField label={t("Donor mobile number (for SMS receipt gateway)")} hint={t("Optional. Format: +91 94340 XXXXX. The donor gets an SMS receipt.")}>
             <input type="tel" name="donorPhone" inputMode="tel" autoComplete="tel" placeholder="+91" maxLength={16} />
           </FormField>
           <FormField label={t("Allocated outreach purpose")}>
@@ -1050,7 +1050,7 @@ export function WorkspaceModals(props: Props) {
           </FormField>
           <div className="soft-info">
             <ReceiptText size={17} />
-            <span>{t("Digital slip is signed with the official society registration ({registrationNo}) and optimized for WhatsApp, Telegram & print.", { registrationNo: identity.registrationNo })}</span>
+            <span>{t("The receipt shows the society’s registration ({registrationNo}). Share it on WhatsApp or Telegram, or print it.", { registrationNo: identity.registrationNo })}</span>
           </div>
         </ActionForm>
       </Modal>
@@ -1075,8 +1075,8 @@ export function WorkspaceModals(props: Props) {
 
   if (modal.type === "member") {
     return (
-      <Modal title={t("Enroll New Member")} subtitle={t("Add advocate or volunteer organizer to {fullName}", { fullName: t(identity.fullName) })} onClose={close}>
-        <ActionForm action="addMember" save={save} {...formProps} submit={t("Enroll member")}>
+      <Modal title={t("Add a member")} subtitle={t("Add someone to {fullName}", { fullName: t(identity.fullName) })} onClose={close}>
+        <ActionForm action="addMember" save={save} {...formProps} submit={t("Add member")}>
           <FormField label={t("Full name")} required>
             <input name="fullName" autoComplete="name" placeholder={t("Member’s full legal name")} required maxLength={150} />
           </FormField>
@@ -1111,8 +1111,8 @@ export function WorkspaceModals(props: Props) {
   if (modal.type === "procurement") {
     const record = modal.record as { eventId?: string } | undefined;
     return (
-      <Modal title={t("New Requisition Voucher")} subtitle={t("Post an item needed for an upcoming science programme")} onClose={close}>
-        <ActionForm action="addProcurement" save={save} {...formProps} submit={t("Post requisition voucher")}>
+      <Modal title={t("Add an item")} subtitle={t("Add something needed for an upcoming event")} onClose={close}>
+        <ActionForm action="addProcurement" save={save} {...formProps} submit={t("Add item")}>
           <FormField label={t("Associated science event")} required>
             <select name="eventId" defaultValue={record?.eventId || data.events[0]?.id || ""}>
               {data.events.map((e) => (
@@ -1139,7 +1139,7 @@ export function WorkspaceModals(props: Props) {
           </div>
           <div className="soft-info">
             <Info size={17} />
-            <span>{t("If the event is within 48 hours, an urgent field alert is broadcast immediately to all active cadre.")}</span>
+            <span>{t("If the event is less than 48 hours away, all active volunteers get an urgent alert.")}</span>
           </div>
         </ActionForm>
       </Modal>
@@ -1164,8 +1164,8 @@ export function WorkspaceModals(props: Props) {
     const buyer = data.profiles.find((p) => p.id === item.purchasedBy);
 
     return (
-      <Modal title={t("Peer Physical Inspection & Verification")} subtitle={t("Dual-verification protocol: peer confirmation alone closes the voucher")} onClose={close}>
-        <ActionForm action="verify" save={save} {...formProps} submit={t("Confirm peer verification & close voucher")} disabled={own || item.status !== "purchased"}>
+      <Modal title={t("Check the item")} subtitle={t("Another volunteer’s check closes the item")} onClose={close}>
+        <ActionForm action="verify" save={save} {...formProps} submit={t("Confirm check and close item")} disabled={own || item.status !== "purchased"}>
           <input type="hidden" name="id" value={item.id} />
           <div className="item-detail-summary">
             <span className="stat-icon stat-icon-sage"><ShieldCheck size={22} /></span>
@@ -1203,25 +1203,25 @@ export function WorkspaceModals(props: Props) {
             <div className="form-warning">
               <ShieldAlert size={22} />
               <div>
-                <strong>{t("Anti-Collusion Enforcement: Self-verification blocked.")}</strong>
+                <strong>{t("You can’t check your own purchase.")}</strong>
                 <p>
-                  {tx("Database constraint <code>CHECK (verified_by != purchased_by)</code> is strictly enforced. You logged this purchase, so another active volunteer must physically inspect it at the venue.")}
+                  {tx("You logged this purchase, so another volunteer needs to check it at the venue.")}
                 </p>
               </div>
             </div>
           ) : item.status !== "purchased" ? (
-            <div className="form-warning">{t("Only purchased items can be verified by a peer.")}</div>
+            <div className="form-warning">{t("Only bought items can be checked.")}</div>
           ) : (
             <>
               <label className="confirmation-check">
                 <input type="checkbox" required />
                 <span>
-                  {t("I have physically examined this item at the venue, checked its quantity, condition, and confirm it is ready for the programme.")}
+                  {t("I’ve seen this item at the venue, checked the quantity and condition, and it’s ready to use.")}
                 </span>
               </label>
               <div className="soft-info">
                 <CircleCheck size={17} />
-                <span>{t("Verification finality: peer confirmation marks the voucher complete and closed. No multi-level approval bottleneck required.")}</span>
+                <span>{t("Once another volunteer checks it, the item is done. No other approval is needed.")}</span>
               </div>
             </>
           )}
@@ -1254,7 +1254,7 @@ export function WorkspaceModals(props: Props) {
           <FormField label={t("Venue / field location")} required>
             <input name="location" placeholder={t("e.g. Jalpaiguri Town Club Ground")} maxLength={200} required />
           </FormField>
-          <FormField label={t("Programme agenda & briefing for cadre")} required>
+          <FormField label={t("Agenda and notes for volunteers")} required>
             <textarea name="description" placeholder={t("Briefing notes, objectives, volunteer arrival time...")} rows={4} maxLength={4000} required />
           </FormField>
         </ActionForm>
@@ -1276,7 +1276,7 @@ export function WorkspaceModals(props: Props) {
   }
   if (modal.type === "publishCircular") {
     return (
-      <Modal title={t("Publish Digital Circular")} subtitle={t("Issue official unit notice, meeting agenda, or urgent campaign circular")} onClose={close}>
+      <Modal title={t("Publish Digital Circular")} subtitle={t("Post a notice, meeting agenda or urgent campaign update")} onClose={close}>
         <ActionForm action="publishCircular" save={save} {...formProps} submit={t("Publish circular")}>
           <FormField label={t("Circular title")} required>
             <input name="title" placeholder={t("e.g. Call for Volunteers: World Environment Day Rally")} maxLength={150} required />
@@ -1306,7 +1306,7 @@ export function WorkspaceModals(props: Props) {
     const author = data.profiles.find((p) => p.id === notice.authorId);
 
     return (
-      <Modal title={notice.title} subtitle={t("{category} · Official Circular", { category: t(notice.category) })} onClose={close} wide>
+      <Modal title={notice.title} subtitle={t("{category} · Notice", { category: t(notice.category) })} onClose={close} wide>
         <article className="circular-reader print-tech-slip">
           {author && (
             <div className="reader-byline">
@@ -1315,7 +1315,7 @@ export function WorkspaceModals(props: Props) {
                 {author.fullName} ({roleName(author.role)})
                 <small>{fmtDate(notice.createdAt, { day: "numeric", month: "long", year: "numeric" })}</small>
               </span>
-              {notice.pinned && <span className="stamp-verified stamp-needed">{t("PINNED")}</span>}
+              {notice.pinned && <span className="stamp-verified stamp-needed">{t("Pinned")}</span>}
             </div>
           )}
           <div className="reader-content">{notice.content}</div>
@@ -1431,7 +1431,7 @@ export function WorkspaceModals(props: Props) {
               }
               title={t("Expand poster to inspect high-resolution archive")}
             >
-              <img src={r.image} alt={t("Official Breakthrough Science Society Conference Poster")} />
+              <img src={r.image} alt={t("Breakthrough Science Society conference poster")} />
             </button>
             <p>{t("Original Poster Archive · Breakthrough Science Society")}</p>
           </div>
@@ -1439,14 +1439,14 @@ export function WorkspaceModals(props: Props) {
           <article className="resource-reader">
             {r.keyQuestion && (
               <div className="resource-key-question">
-                <strong>{t("CORE SCIENTIFIC QUESTION:")}</strong>
+                <strong>{t("The science question:")}</strong>
                 <p>{r.keyQuestion}</p>
               </div>
             )}
 
             {r.materials && r.materials.length > 0 && (
               <div className="resource-materials-box">
-                <h4>{t("REAGENTS & MATERIALS CHECKLIST")}</h4>
+                <h4>{t("What you need")}</h4>
                 <ul>
                   {r.materials.map((m, idx) => (
                     <li key={idx}>
@@ -1459,7 +1459,7 @@ export function WorkspaceModals(props: Props) {
 
             {r.safetyNotes && r.safetyNotes.length > 0 && (
               <div className="resource-safety-box">
-                <h4><ShieldAlert size={15} /> {t("MANDATORY FIELD SAFETY PROTOCOLS")}</h4>
+                <h4><ShieldAlert size={15} /> {t("Safety steps")}</h4>
                 <ul>
                   {r.safetyNotes.map((s, idx) => (
                     <li key={idx}>{s}</li>
@@ -1479,8 +1479,8 @@ export function WorkspaceModals(props: Props) {
         <div className="modal-actions">
           <Button variant="secondary" onClick={close}>{t("Close")}</Button>
           {r.content ? (
-            <Button icon={Download} onClick={() => { downloadText(`${identity.filePrefix}-${r.id}-protocol.txt`, r.content!); notify(t("Field protocol downloaded.")); }}>
-              {t("Download protocol")}
+            <Button icon={Download} onClick={() => { downloadText(`${identity.filePrefix}-${r.id}-protocol.txt`, r.content!); notify(t("Guide downloaded.")); }}>
+              {t("Download guide")}
             </Button>
           ) : (
             <a
@@ -1491,7 +1491,7 @@ export function WorkspaceModals(props: Props) {
               {...(r.image ? { download: "BSS-Conference-Poster.jpg" } : {})}
             >
               {r.image ? <Download size={15} /> : <ExternalLink size={15} />}
-              {r.image ? t("Download high-res poster") : t("Visit official portal")}
+              {r.image ? t("Download high-res poster") : t("Visit website")}
             </a>
           )}
         </div>
@@ -1504,11 +1504,11 @@ export function WorkspaceModals(props: Props) {
       <Modal title={t("Platform Architecture & Field Workflows")} subtitle={t("Light of Science · Breakthrough Science Society, Jalpaiguri Unit")} onClose={close} wide>
         <div className="help-content">
           {[
-            [t("Module A: Membership Dues & Treasury Ledger"), t("Baseline minimum of ₹20/month with no upper cap. Advance lump-sum allocations automatically distribute across consecutive upcoming unpaid months. Members with 6+ consecutive unpaid months are flagged as Inactive / Dues Pending on rosters.")],
-            [t("Module B: Donation Register & Extensible Receipts"), t("External patron contributions generate signed digital slips carrying the official society registration (S/86180 of 1996-97), unit seal, and authorized treasurer signature. Universal sharing is formatted for WhatsApp, Telegram, or A4 PDF print. Carrier SMS notification tracking is integrated.")],
-            [t("Module C: Real-Time Event Procurement & Dual Verification"), t("3-stage lifecycle: needed → purchased → verified. Buyers log exact out-of-pocket spend without pre-approval caps. Dual verification rule (CHECK verified_by != purchased_by) prevents self-verification. Peer physical inspection closes the item.")],
-            [t("Module D: Real-Time Notifications & Broadcasts"), t("Triggers include urgent procurements within 48 hours, peer verification confirmations to buyers, dues receipts, and high-priority broadcast circulars. Web Push API is integrated with service worker background delivery.")],
-            [t("Module E: Science Outreach & Miracle-Busting Lab"), t("Interactive repertoire of anti-superstition chemical demonstrations (spontaneous combustion, bleeding lemon, thermal conductivity of fire-walking, lever-arm rod bending) plus legislative policy drafts and astronomy manuals.")],
+            [t("Dues"), t("Dues are at least ₹20 a month, with no upper limit. Paying ahead covers the next unpaid months. After 6 unpaid months in a row, a member shows as inactive.")],
+            [t("Donations"), t("Each donation gets a receipt with the society’s registration (S/86180 of 1996-97), the unit seal and the treasurer’s signature. Share it on WhatsApp or Telegram, or print it. Donors also get an SMS.")],
+            [t("Supplies"), t("Each item goes from needed to bought to checked. The buyer logs what they spent, and another volunteer checks the item.")],
+            [t("Notifications"), t("You get a notification for urgent supplies needed within 48 hours, when someone checks your purchase, for dues receipts, and for important notices.")],
+            [t("Science resources"), t("Step-by-step chemistry demonstrations (self-lighting fire, bleeding lemon, fire-walking, rod bending), plus policy drafts and astronomy guides.")],
           ].map(([title, desc], i) => (
             <details key={title} open={i === 0}>
               <summary>{title}<span className="help-plus">+</span></summary>
@@ -1579,8 +1579,8 @@ function DuesCollector({ data, record, save, busy, error, close }: { data: Works
   const collector = data.profiles.find((p) => p.id === data.currentUserId);
 
   return (
-    <Modal title={t("Meeting Quick-Collector")} subtitle={t("Record dues during unit meeting with automatic multi-month allocation")} onClose={close}>
-      <ActionForm action="collectDues" save={save} busy={busy} error={error} close={close} submit={t("Record & map to ledger")}>
+    <Modal title={t("Meeting Quick-Collector")} subtitle={t("Record dues collected at a meeting. Larger amounts cover several months.")} onClose={close}>
+      <ActionForm action="collectDues" save={save} busy={busy} error={error} close={close} submit={t("Record payment")}>
         <FormField label={t("Member name")} required>
           <select
             name="memberId"
@@ -1623,7 +1623,7 @@ function DuesCollector({ data, record, save, busy, error, close }: { data: Works
               ))}
             </select>
           </FormField>
-          <FormField label={t("Ledger year")}>
+          <FormField label={t("Year")}>
             <input name="year" type="number" min="2024" max="2100" value={year} onChange={(e) => setYear(Number(e.target.value))} required />
           </FormField>
           <FormField label={t("Payment mode")}>
@@ -1637,7 +1637,7 @@ function DuesCollector({ data, record, save, busy, error, close }: { data: Works
 
         <div className="allocation-preview">
           <div>
-            <span><Wallet size={15} />{t("ADVANCE MULTI-MONTH ALLOCATION")}</span>
+            <span><Wallet size={15} />{t("Paying for several months")}</span>
             <strong>{t(allocations.length === 1 ? "{count} month mapped" : "{count} months mapped", { count: allocations.length })}</strong>
           </div>
           {allocations.length ? (
@@ -1652,7 +1652,7 @@ function DuesCollector({ data, record, save, busy, error, close }: { data: Works
                 ))}
                 {allocations.length > 8 && <span className="allocation-more">{t("+{count} more", { count: allocations.length - 8 })}</span>}
               </div>
-              <p>{t("Consecutive upcoming months are automatically occupied on the ledger matrix, skipping any previously settled months.")}</p>
+              <p>{t("The amount covers the next unpaid months, skipping any already paid.")}</p>
             </>
           ) : (
             <p>{t("Enter at least ₹20 to preview how this payment distributes across consecutive months.")}</p>
@@ -1729,7 +1729,7 @@ function ReceiptModal({
   });
 
   return (
-    <Modal title={t("Official Donation Digital Slip")} subtitle={t("Multi-channel receipt with official society registration & unit seal")} onClose={close}>
+    <Modal title={t("Donation receipt")} subtitle={t("With the society’s registration and unit seal")} onClose={close}>
       <div className="receipt-slip-wrap">
         <div className="receipt-slip print-tech-slip">
           {/* Letterhead */}
@@ -1744,20 +1744,20 @@ function ReceiptModal({
           </div>
 
           <div className="receipt-slip-title">
-            <span>{t("OFFICIAL DONATION ACKNOWLEDGEMENT")}</span>
-            <span className="stamp-verified">{t("RECORDED")}</span>
+            <span>{t("Donation receipt")}</span>
+            <span className="stamp-verified">{t("Recorded")}</span>
           </div>
 
           <div className="receipt-amount-row my-2">
             <div>
-              <span className="mono text-[length:max(8px,var(--fs-floor,0px))] text-muted block">{t("CONTRIBUTION AMOUNT")}</span>
+              <span className="mono text-[length:max(8px,var(--fs-floor,0px))] text-muted block">{t("Amount")}</span>
               <div className="receipt-amount mono">{money(donation.amount)}</div>
             </div>
             <UnitOfficialSeal size={84} />
           </div>
 
           <p className="receipt-thanks">
-            {tx("Received with thanks from <strong>{donorName}</strong> for grassroots science advocacy.", { donorName: donation.donorName })}
+            {tx("Received with thanks from <strong>{donorName}</strong> to support the unit’s work.", { donorName: donation.donorName })}
           </p>
 
           <div className="receipt-details">
@@ -1765,7 +1765,7 @@ function ReceiptModal({
             <div><span>{t("Date Issued")}</span><strong>{dateFormatted}</strong></div>
             <div><span>{t("Payment Mode")}</span><strong className="uppercase">{t(donation.paymentMode === "bank_transfer" ? "Bank Transfer" : donation.paymentMode)}</strong></div>
             <div><span>{t("Supporting Event")}</span><strong>{data.events.find((e) => e.id === donation.eventId)?.title || t("General Science Fund")}</strong></div>
-            <div><span>{t("Authorized Receiver")}</span><strong>{collector?.fullName || t("Unit Treasurer")}</strong></div>
+            <div><span>{t("Received by")}</span><strong>{collector?.fullName || t("Unit Treasurer")}</strong></div>
           </div>
 
           <div className="my-2 border-t border-dashed border-rule-soft pt-2">

@@ -122,7 +122,7 @@ export function LoginScreen({ data, perform, onContinueAsGuest, initialGoogleEma
       return;
     }
     if (!isAdult && !guardianName.trim()) {
-      setError(t("Under-18 advocates must provide a parent/guardian name for DPDP Act compliance."));
+      setError(t("If you’re under 18, add a parent or guardian’s name (required by the DPDP Act)."));
       return;
     }
 
@@ -202,7 +202,7 @@ export function LoginScreen({ data, perform, onContinueAsGuest, initialGoogleEma
             <img src="/images/bss-logo.svg" alt={t("BSS Logo")} className="login-logo" />
             <div className="login-seal-stamp">
               <span>{identity.bengali}</span>
-              <small>{t("JALPAIGURI")}</small>
+              <small>{t("Jalpaiguri")}</small>
             </div>
           </div>
           <h1>
@@ -305,7 +305,7 @@ export function LoginScreen({ data, perform, onContinueAsGuest, initialGoogleEma
         {mode === "claimCode" && (
           <form className="login-body onboarding-form" onSubmit={handleClaimCodeSubmit}>
             <div className="onboarding-step-header">
-              <span className="step-tag">{t("STEP 2 OF 2")}</span>
+              <span className="step-tag">{t("Step 2 of 2")}</span>
               <h2>{t("Claim your Member Invite Code")}</h2>
               <p>
                 {t("Enter the 8-character single-use code handed over by Secretary Arunabha Ghosh. This links your Google account permanently.")}
@@ -362,7 +362,7 @@ export function LoginScreen({ data, perform, onContinueAsGuest, initialGoogleEma
         {mode === "apply" && requireGoogleAuth && !initialGoogleEmail ? (
           <div className="login-body onboarding-form">
             <div className="onboarding-step-header">
-              <span className="step-tag">{t("STEP 1 OF 2")}</span>
+              <span className="step-tag">{t("Step 1 of 2")}</span>
               <h2>{t("Verify your Google account to apply")}</h2>
               <p>
                 {t("Sign in with Google first so unit executives can link your membership profile upon approval. You will fill out the application right after.")}
@@ -395,7 +395,7 @@ export function LoginScreen({ data, perform, onContinueAsGuest, initialGoogleEma
         ) : mode === "apply" && (
           <form className="login-body onboarding-form" onSubmit={handleApplySubmit}>
             <div className="onboarding-step-header">
-              <span className="step-tag">{t("MEMBERSHIP")}</span>
+              <span className="step-tag">{t("Membership")}</span>
               <h2>{t("Apply to Join Jalpaiguri Unit")}</h2>
               <p>
                 {t("Join our science movement. Once submitted, unit executives will review your application and issue your member code.")}

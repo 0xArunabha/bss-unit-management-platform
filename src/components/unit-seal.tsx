@@ -13,7 +13,7 @@ export function UnitOfficialSeal({ size = 110, className = "" }: { size?: number
       height={size}
       viewBox="0 0 200 200"
       className={`unit-official-seal ${className}`}
-      aria-label={t("{organisation} - {unit} Official Seal", { organisation: t(identity.organisation), unit: t(identity.unit) })}
+      aria-label={t("{organisation} - {unit} seal", { organisation: t(identity.organisation), unit: t(identity.unit) })}
       role="img"
     >
       <defs>

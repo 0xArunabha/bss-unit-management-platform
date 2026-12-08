@@ -1,10 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import Script from "next/script";
+import { Anek_Bangla } from "next/font/google";
 import { identity } from "@/lib/identity";
 import { LOCALE_COOKIE, LOCALE_STORAGE_KEY } from "@/lib/locale";
 import "./globals.css";
 import "./styles/ui-upgrades.css";
+
+// Headlines only: a narrow cut of a face that covers both Bengali and Latin.
+const displayFont = Anek_Bangla({ subsets: ["latin", "bengali"], axes: ["wdth"], variable: "--font-display", display: "swap" });
 
 /*
  * Runs before the first paint: puts the saved language on <html lang> so the Bengali font and spacing rules apply
@@ -46,7 +50,7 @@ export const viewport: Viewport = {
 };
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={displayFont.variable} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: LOCALE_BOOT }} />
         <script dangerouslySetInnerHTML={{ __html: SPLASH_BOOT }} />
